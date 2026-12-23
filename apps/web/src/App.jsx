@@ -173,6 +173,8 @@ useEffect(() => {
   let cancelled = false
 
   async function loadJobs() {
+    setLoadingJobs(true)
+    setJobsError('')
     try {
       const response = await apiFetch(
         `${API_BASE_URL}/api/v1/jobs`,

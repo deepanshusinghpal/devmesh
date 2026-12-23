@@ -27,6 +27,7 @@ Edit `.env.production` and replace every example value:
 - `REDIS_URL`: production Redis connection string. Use `rediss://` when the provider requires TLS.
 - `AUTH_TOKEN_SECRET`: generate a unique high-entropy value, for example with `openssl rand -base64 48`.
 - `WEB_ORIGIN`: exact HTTPS dashboard origin, with no path or trailing slash.
+- `TRUST_PROXY_HOPS=1`: trust the single local reverse proxy so API rate limits use the real client IP. Keep the API port bound to loopback and do not increase this value unless the proxy topology is deliberately changed.
 - `VITE_API_URL`: HTTPS API origin, with no path or trailing slash.
 - Notification variables: set only if real email or webhook delivery is required. Use a verified Resend sender and a high-entropy webhook secret.
 

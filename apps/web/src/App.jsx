@@ -68,6 +68,13 @@ function App() {
 
   const [jobs, setJobs] = useState(initialJobs)
   const [metrics, setMetrics] = useState(null)
+  const [history, setHistory] = useState([])
+  const [historyDays, setHistoryDays] = useState(7)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [profileName, setProfileName] = useState('')
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [health, setHealth] = useState(null)
   const [healthError, setHealthError] = useState('')
   const [healthCheckVersion, setHealthCheckVersion] = useState(0)
@@ -117,7 +124,7 @@ useEffect(() => {
       const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/me`, { cache: 'no-store' })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error?.message || 'Session expired')
-      if (!cancelled) setAuthUser(result.data)
+      if (!cancelled) { setAuthUser(result.data); setProfileName(result.data.displayName || '') }
     } catch {
       if (!cancelled) {
         setAuthToken(false)
@@ -266,6 +273,78 @@ useEffect(() => {
     window.clearInterval(intervalId)
   }
 }, [authToken])
+
+
+
+// Load daily historical job outcomes for the dashboard chart.
+useEffect(() => {
+  if (!authToken) return
+  let cancelled = false
+  async function loadHistory() {
+    setHistoryLoading(true)
+    setHistoryError('')
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/api/v1/metrics/history?days=${historyDays}`, { cache: 'no-store' })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error?.message || 'Could not load historical metrics')
+      if (!cancelled) setHistory(result.data)
+    } catch (error) {
+      if (!cancelled) {
+        setHistory([])
+        setHistoryError(error.message || 'Could not load historical metrics')
+      }
+    } finally {
+      if (!cancelled) setHistoryLoading(false)
+    }
+  }
+  void loadHistory()
+  return () => { cancelled = true }
+}, [authToken, historyDays])
+
+// Keep a small recent-event feed available to the notification bell.
+useEffect(() => {
+  if (!authToken) return
+  let cancelled = false
+  async function loadNotifications() {
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/api/v1/events?limit=8`, { cache: 'no-store' })
+      if (!response.ok) throw new Error('Could not load notifications')
+      const result = await response.json()
+      if (!cancelled) setExecutionEvents(result.data)
+    } catch (error) {
+      console.error('Failed to refresh notifications:', error)
+    }
+  }
+  void loadNotifications()
+  const intervalId = window.setInterval(loadNotifications, 30000)
+  return () => { cancelled = true; window.clearInterval(intervalId) }
+}, [authToken])
+
+async function saveProfile(event) {
+  event.preventDefault()
+  const displayName = profileName.trim()
+  if (!displayName || displayName.length > 80) {
+    notify('Display name must contain 1–80 characters')
+    return
+  }
+  setProfileSaving(true)
+  try {
+    const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName }),
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error?.message || 'Unable to update profile')
+    setAuthUser(result.data)
+    setProfileName(result.data.displayName)
+    notify('Profile updated successfully')
+  } catch (error) {
+    notify(error.message || 'Unable to update profile')
+  } finally {
+    setProfileSaving(false)
+  }
+}
 
 // Fetch workflow templates for the selected project.
 useEffect(() => {
@@ -628,6 +707,8 @@ async function runWorkflow(workflowId) {
       { name: 'Monitoring', icon: Activity },
 
       { name: 'Execution logs', icon: TerminalSquare },
+      { name: 'Settings', icon: Settings2 },
+      { name: 'Help', icon: CircleHelp },
 
     ]},
 
@@ -797,9 +878,7 @@ async function runWorkflow(workflowId) {
 
           </div>
 
-          <button className="nav-item" onClick={() => notify('Settings will be added in a later milestone')}><Settings2 size={17}/><span>Settings</span></button>
-
-          <button className="nav-item" onClick={() => notify('Help documentation will be added soon')}><CircleHelp size={17}/><span>Help & documentation</span></button>
+          
 
           <div className="profile-row">
 
@@ -833,7 +912,13 @@ async function runWorkflow(workflowId) {
 
             <button className="icon-button command-button" onClick={() => document.getElementById('job-search')?.focus()} aria-label="Search"><Search size={17}/><kbd><Command size={11}/> K</kbd></button>
 
-            <button className="icon-button notification-button" onClick={() => notify('You are all caught up')} aria-label="Notifications"><Bell size={17}/><i/></button>
+            <div className="notification-wrap">
+              <button className="icon-button notification-button" onClick={() => setNotificationsOpen(open => !open)} aria-label="Notifications" aria-expanded={notificationsOpen}><Bell size={17}/>{executionEvents.length > 0 && <i/>}</button>
+              {notificationsOpen && <div className="notification-popover" role="dialog" aria-label="Recent notifications">
+                <div className="notification-heading"><strong>Recent activity</strong><button className="text-button" onClick={() => { setNotificationsOpen(false); setActiveNav('Execution logs') }}>View logs</button></div>
+                {executionEvents.length ? executionEvents.slice(0, 6).map(event => <div className="notification-item" key={event.id}><strong>{event.eventType.replaceAll('_', ' ')}</strong><span>{event.message}</span><time>{new Date(event.createdAt).toLocaleString()}</time></div>) : <p className="notification-empty">No recent activity yet.</p>}
+              </div>}
+            </div>
 
             <div className="top-avatar">{(authUser.displayName || authUser.email).slice(0, 2).toUpperCase()}</div>
             <button className="icon-button" onClick={signOut} title="Sign out" aria-label="Sign out"><X size={16}/></button>
@@ -920,11 +1005,21 @@ async function runWorkflow(workflowId) {
 
                   <div className="chart-gridlines"><i/><i/><i/><i/></div>
 
-                  <div className="chart-placeholder">
-  Historical throughput time-series are not stored yet. Live queue and worker metrics are available in Monitoring.
-</div>
+                  <div className="history-chart" aria-label={`Completed and failed jobs over the last ${historyDays} days`}>
+                    {historyLoading ? <div className="chart-placeholder">Loading historical metrics…</div> : historyError ? <div className="inline-error" role="alert">{historyError} <button className="text-button" onClick={() => setHistoryDays(days => days)}>Retry</button></div> : history.length ? <div className="history-bars">
+                      {history.map(day => {
+                        const max = Math.max(1, ...history.map(item => item.completed + item.failed))
+                        const total = day.completed + day.failed
+                        return <div className="history-bar-column" key={day.date} title={`${day.date}: ${day.completed} completed, ${day.failed} failed`}>
+                          <div className="history-bar-stack"><span className="history-completed" style={{ height: `${(day.completed / max) * 100}%` }}/><span className="history-failed" style={{ height: `${(day.failed / max) * 100}%` }}/></div>
+                          <small>{new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small>
+                          <b>{total}</b>
+                        </div>
+                      })}
+                    </div> : <div className="chart-placeholder">No completed or failed jobs in this period yet.</div>}
+                  </div>
 
-                  <div className="chart-x-labels"><span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span>Now</span></div>
+                  <div className="chart-x-labels"></div>
 
                 </div>
 
@@ -1152,6 +1247,39 @@ async function runWorkflow(workflowId) {
                   {projectId ? 'No workflow templates yet. Create one to run a multi-step job chain.' : 'No project is available. Run npm run db:seed, then restart the API.'}
                 </div>
               )}
+            </section>
+          )}
+
+
+          {activeNav === 'Settings' && (
+            <section className="settings-grid">
+              <form className="panel settings-panel" onSubmit={saveProfile}>
+                <div className="panel-heading"><div><h2>Profile settings</h2><p>Manage the name shown across your DevMesh workspace.</p></div><ShieldCheck size={19}/></div>
+                <label className="form-label">Display name<input value={profileName} onChange={event => setProfileName(event.target.value)} maxLength={80} required /></label>
+                <label className="form-label">Email address<input value={authUser.email} readOnly /></label>
+                <div className="settings-actions"><span className="payload-help">Your email is used as your sign-in identity.</span><button className="primary-button" type="submit" disabled={profileSaving}>{profileSaving ? 'Saving…' : 'Save profile'}</button></div>
+              </form>
+              <section className="panel settings-panel">
+                <div className="panel-heading"><div><h2>Session & connection</h2><p>Current browser session and API configuration.</p></div><ShieldCheck size={19}/></div>
+                <div className="settings-detail"><span>Session security</span><strong>HttpOnly cookie · SameSite=Lax</strong></div>
+                <div className="settings-detail"><span>API endpoint</span><strong className="break-word">{API_BASE_URL}</strong></div>
+                <div className="settings-detail"><span>Workspace</span><strong>{projectName || 'No project selected'}</strong></div>
+                <div className="settings-actions"><span className="payload-help">Sign out to end this browser session.</span><button className="secondary-button" type="button" onClick={signOut}>Sign out</button></div>
+              </section>
+            </section>
+          )}
+
+          {activeNav === 'Help' && (
+            <section className="help-grid">
+              <section className="panel settings-panel"><div className="panel-heading"><div><h2>Getting started</h2><p>Run your first background job.</p></div><CircleHelp size={19}/></div>
+                <ol className="help-steps"><li><strong>Create a job</strong><span>Choose a supported job type, enter a JSON object, and submit it to the queue.</span></li><li><strong>Monitor execution</strong><span>Use Jobs to inspect status, inputs, results, attempts, and event timelines.</span></li><li><strong>Build workflows</strong><span>Save 1–20 sequential steps and run them with dependency-aware scheduling.</span></li><li><strong>Investigate failures</strong><span>Open a failed job, review its error and attempts, update its input if needed, then retry.</span></li></ol>
+              </section>
+              <section className="panel settings-panel"><div className="panel-heading"><div><h2>Operational reference</h2><p>Local development and troubleshooting.</p></div><TerminalSquare size={19}/></div>
+                <div className="help-reference"><strong>Start the full stack</strong><code>docker compose --profile app up --build -d</code></div>
+                <div className="help-reference"><strong>Check API readiness</strong><code>GET {API_BASE_URL}/health</code></div>
+                <div className="help-reference"><strong>Run verification</strong><code>npm test && npm run build</code></div>
+                <p className="payload-help">Notifications show recent execution events. For full event history, open Execution logs. The notification.send handler is a local simulation and does not send real messages.</p>
+              </section>
             </section>
           )}
 

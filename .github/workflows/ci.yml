@@ -117,3 +117,31 @@ jobs:
           fi
 
           node apps/api/test/integration-smoke.js
+
+      - name: Start worker and run worker integration checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node apps/worker/src/index.js > /tmp/devmesh-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true; wait "$worker_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for attempt in $(seq 1 30); do
+            if grep -q "\\[worker\\] ready" /tmp/devmesh-worker.log; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null; then
+              cat /tmp/devmesh-worker.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            cat /tmp/devmesh-worker.log
+            exit 1
+          fi
+
+          node apps/worker/test/integration-smoke.js

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import { sendNotification, verifyWebhookSignature } from '../src/notifications.js'
 
 test('sends email through Resend with idempotency and returns delivery metadata', async () => {
@@ -76,7 +77,8 @@ test('rejects insecure webhook URLs', async () => {
 test('verifies webhook signatures and rejects stale timestamps', () => {
   const timestamp = '1798020000'
   const body = '{"event":"test"}'
-  const signature = 'sha256=5c6e7d7b9c8e8e1e0d9bfe6a5f4b88c8b2a65c3b8e9d3b6b3b7f8f3f5f4f5f6a'
-  assert.equal(verifyWebhookSignature({ body, timestamp, signature, secret: 'secret', now: 1798020000000 }), false)
+  const signature = `sha256=${createHmac('sha256', 'secret').update(`${timestamp}.${body}`).digest('hex')}`
+  assert.equal(verifyWebhookSignature({ body, timestamp, signature, secret: 'secret', now: 1798020000000 }), true)
+  assert.equal(verifyWebhookSignature({ body: body + 'x', timestamp, signature, secret: 'secret', now: 1798020000000 }), false)
   assert.equal(verifyWebhookSignature({ body, timestamp: '1', signature, secret: 'secret', now: 1798020000000 }), false)
 })

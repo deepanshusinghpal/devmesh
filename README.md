@@ -12,8 +12,8 @@ DevMesh is a JavaScript-first monorepo for submitting, processing, retrying, and
 - Generate report field summaries with missing-value counts, distinct-value counts, and numeric min/max/average/sum statistics.
 - Create jobs from the dashboard using a validated JSON payload with examples for each job type.
 - Validate job inputs in the API before queueing, and edit the complete JSON payload of failed jobs before retrying.
-- Run dependency-free unit tests for job payload validation and report summary calculations.
-- Retry failed jobs manually while preserving attempt history and protecting newer retry generations from stale queue executions.
+- Run dependency-free unit tests for authentication, security headers, request limits, dependency readiness, retry-generation safety, job payload validation, and report summary calculations.
+- Retry failed jobs manually while preserving attempt history and protecting newer retry generations from stale queue executions. Every queue message carries its generation; legacy messages without generation metadata are treated as generation `0` and cannot claim a later retry.
 - Cancel queued/retrying jobs before execution and use optional idempotency keys to avoid duplicate job creation.
 - Chain jobs with dependencies; dependent jobs start only after all prerequisites complete, and downstream jobs are cancelled when a prerequisite fails.
 - Save workflow templates containing 1–20 job steps and run them as sequential dependency chains from the dashboard.

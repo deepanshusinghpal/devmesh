@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { Queue, Worker } from 'bullmq'
 import { areDependenciesComplete } from './dependencies.js'
+import { isRetryGenerationCurrent } from './retry-generation.js'
 import { generateReport } from './report.js'
 import IORedis from 'ioredis'
 
@@ -264,9 +265,9 @@ const worker = new Worker(
 
       // Older queue executions must not affect a newer retry cycle.
       retryGeneration =
-        queueJob.data.retryGeneration ?? job.retryGeneration
+        queueJob.data.retryGeneration ?? 0
 
-      if (retryGeneration !== job.retryGeneration) {
+      if (!isRetryGenerationCurrent(retryGeneration, job.retryGeneration)) {
         console.log(
           `[worker] skipping stale queue job ${queueJob.id} for ${jobId}`,
         )

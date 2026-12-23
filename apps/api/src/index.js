@@ -385,7 +385,7 @@ app.post('/api/v1/workflows/:id/run', async (req, res) => {
     try {
       await queue.add(
         firstJob.type,
-        { jobId: firstJob.id },
+        { jobId: firstJob.id, retryGeneration: firstJob.retryGeneration },
         {
           jobId: firstJob.id,
           attempts: firstJob.maxAttempts,
@@ -941,7 +941,7 @@ app.post('/api/v1/jobs', async (req, res) => {
   try {
     await queue.add(
       type,
-      { jobId: job.id },
+      { jobId: job.id, retryGeneration: job.retryGeneration },
       {
         jobId: job.id,
         attempts: job.maxAttempts,

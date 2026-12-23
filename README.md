@@ -27,6 +27,8 @@ DevMesh is a JavaScript-first monorepo for submitting, processing, retrying, and
 - Recover jobs left running by a crashed worker after its heartbeat lease expires, preserving attempt history and enforcing the configured retry budget.
 - Reconcile missed database-to-queue submissions with bounded, cursor-based scans so large queues make progress without unbounded work in one worker cycle.
 - Browse a recent execution-event feed and inspect job status distribution from dedicated dashboard views.
+- View daily completed/failed job throughput over 7, 30, or 90 days, with project-owner-scoped historical metrics.
+- Update the authenticated account display name from Settings, view session/API details, and use the built-in Help guide and recent-activity notifications.
 - Display live API/database/Redis readiness in the dashboard and gate the container dashboard startup on API health.
 - Run unit, build, Docker-image, API, and worker integration checks in GitHub Actions; integration coverage starts two API instances and two worker instances to verify shared rate limits and duplicate-execution protection.
 
@@ -132,6 +134,8 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 | POST | `/api/v1/jobs/:id/retry` | Queue a new manual retry generation |
 | POST | `/api/v1/jobs/:id/cancel` | Cancel a queued or retrying job before execution |
 | GET | `/api/v1/metrics` | Read job outcome, duration, queue, and worker metrics |
+| GET | `/api/v1/metrics/history?days=7` | Read daily completed/failed job counts for 7–90 days |
+| PATCH | `/api/v1/auth/profile` | Update the authenticated account display name |
 | GET | `/api/v1/events?limit=50` | List recent execution events (limit 1–100) |
 | GET | `/api/v1/workflows?projectId=...` | List workflow templates for a project |
 | POST | `/api/v1/workflows` | Save a validated workflow template |
@@ -150,4 +154,4 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 - The Compose fallback `AUTH_TOKEN_SECRET` and default `NODE_ENV=development` are for local development only. The API refuses the known local/example secrets when `NODE_ENV=production`. Before any shared or public deployment, set `NODE_ENV=production`, set `AUTH_TOKEN_SECRET` to a strong random value of at least 32 bytes, replace all local database credentials, configure HTTPS, and review rate limiting for your hosting topology.
 - Session credentials are not exposed to JavaScript or stored in browser storage. The dashboard CSP restricts script execution and outbound connections to the configured API origin. Keep the dashboard and API on HTTPS in production, set `WEB_ORIGIN` to the exact dashboard origin, and configure `VITE_API_URL` to the API origin.
 - The local seed creates a placeholder account with no login support. It remains separate from accounts created through registration.
-- The metrics endpoint reports lifetime job totals and the last 24 hours of completed/failed outcomes. Historical throughput charts and persistent time-series metrics are not implemented yet.
+- The live metrics endpoint reports lifetime job totals and the last 24 hours of completed/failed outcomes. The historical metrics endpoint derives daily completed/failed counts from persisted job completion timestamps; it does not add a separate time-series table.

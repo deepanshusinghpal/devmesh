@@ -41,12 +41,16 @@ export function validateJobPayload(type, payload) {
       }
       return null
 
-    case 'notification.send':
-      if (payload.to !== undefined && typeof payload.to !== 'string') {
-        return 'payload.to must be a string'
+    case 'notification.send': {
+      const channel = payload.channel ?? 'email'
+      if (!['email', 'webhook', 'simulation'].includes(channel)) {
+        return 'payload.channel must be email, webhook, or simulation'
       }
-      if (typeof payload.to === 'string' && !payload.to.trim()) {
-        return 'payload.to must not be empty'
+      if (channel === 'email' && (typeof payload.to !== 'string' || !payload.to.trim())) {
+        return 'payload.to is required for email notifications'
+      }
+      if (payload.to !== undefined && (typeof payload.to !== 'string' || !payload.to.trim())) {
+        return 'payload.to must be a non-empty string'
       }
       if (typeof payload.to === 'string' && payload.to.trim().length > 320) {
         return 'payload.to must be 320 characters or fewer'
@@ -60,7 +64,14 @@ export function validateJobPayload(type, payload) {
       if (typeof payload.message === 'string' && payload.message.length > 10000) {
         return 'payload.message must be 10000 characters or fewer'
       }
+      if (payload.subject !== undefined && (typeof payload.subject !== 'string' || payload.subject.length > 200)) {
+        return 'payload.subject must be a string of 200 characters or fewer'
+      }
+      if (channel !== 'webhook' && payload.data !== undefined) {
+        return 'payload.data is only supported for webhook notifications'
+      }
       return null
+    }
 
     default:
       return 'Unsupported job type'

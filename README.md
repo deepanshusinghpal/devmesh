@@ -8,7 +8,7 @@ DevMesh is a JavaScript-first monorepo for submitting, processing, retrying, and
 
 - Persist jobs, execution attempts, results, and event history in PostgreSQL.
 - Submit jobs to BullMQ and process them with a separate worker process.
-- Support `file.process`, `report.generate`, `catalog.sync`, and simulated `notification.send` handlers.
+- Support `file.process`, `report.generate`, `catalog.sync`, and configurable `notification.send` delivery through Resend email, signed HTTPS webhooks, or explicit simulation mode.
 - Generate report field summaries with missing-value counts, distinct-value counts, and numeric min/max/average/sum statistics.
 - Create jobs from the dashboard using a validated JSON payload with examples for each job type.
 - Validate job inputs in the API before queueing, and edit the complete JSON payload of failed jobs before retrying.
@@ -155,3 +155,25 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 - Session credentials are not exposed to JavaScript or stored in browser storage. The dashboard CSP restricts script execution and outbound connections to the configured API origin. Keep the dashboard and API on HTTPS in production, set `WEB_ORIGIN` to the exact dashboard origin, and configure `VITE_API_URL` to the API origin.
 - The local seed creates a placeholder account with no login support. It remains separate from accounts created through registration.
 - The live metrics endpoint reports lifetime job totals and the last 24 hours of completed/failed outcomes. The historical metrics endpoint derives daily completed/failed counts from persisted job completion timestamps; it does not add a separate time-series table.
+
+## External notifications (Phase 5)
+
+Configure the following values in the worker environment (or your deployment secrets manager), not in dashboard payloads or source control:
+
+- `RESEND_API_KEY`: Resend API key for outbound email.
+- `NOTIFICATION_FROM_EMAIL`: verified sender address, e.g. `DevMesh <notifications@your-domain.example>`.
+- `NOTIFICATION_WEBHOOK_URL`: HTTPS endpoint for webhook notifications.
+- `NOTIFICATION_WEBHOOK_SECRET`: high-entropy secret used to sign webhook requests.
+- `NOTIFICATION_TIMEOUT_MS`: provider request timeout (default 10 seconds).
+
+Example email job payload:
+```json
+{ "channel": "email", "to": "recipient@example.com", "subject": "Job finished", "message": "Your report is ready." }
+```
+
+Example webhook job payload:
+```json
+{ "channel": "webhook", "message": "Job finished", "data": { "jobId": "..." } }
+```
+
+Webhook requests include `Idempotency-Key`, `X-DevMesh-Timestamp`, and `X-DevMesh-Signature: sha256=...`. The signature is HMAC-SHA256 over `timestamp.body`; receivers should verify it using the shared secret and reject timestamps outside a short replay window. Use `channel: "simulation"` only when intentionally testing without external delivery. Without provider credentials, real delivery fails explicitly and follows the normal job retry/failure lifecycle; it is never silently reported as delivered.

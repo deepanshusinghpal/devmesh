@@ -113,11 +113,18 @@ const createWorkflow = await request('/api/v1/workflows', {
   body: {
     name: 'Private integration workflow',
     projectId: projectA.id,
-    steps: [{
-      name: 'Prepare input',
-      type: 'file.process',
-      payload: { text: 'workflow owned by A' },
-    }],
+    steps: [
+      {
+        name: 'Prepare input',
+        type: 'file.process',
+        payload: { text: 'workflow owned by A' },
+      },
+      {
+        name: 'Summarize output',
+        type: 'file.process',
+        payload: { text: 'second workflow step' },
+      },
+    ],
   },
 })
 assertStatus(createWorkflow, 201, 'create owner A workflow')
@@ -136,6 +143,28 @@ const runForeignWorkflow = await request(`/api/v1/workflows/${workflowA.id}/run`
 })
 assertStatus(runForeignWorkflow, 404, 'run another user workflow')
 
+const runOwnWorkflow = await request(`/api/v1/workflows/${workflowA.id}/run`, {
+  token: userA.token,
+  method: 'POST',
+})
+assertStatus(runOwnWorkflow, 202, 'run own workflow')
+assert.equal(runOwnWorkflow.payload.data.jobs.length, 2)
+
+const workflowJobs = await prisma.job.findMany({
+  where: {
+    id: { in: runOwnWorkflow.payload.data.jobs.map(job => job.id) },
+  },
+  include: { dependencies: true },
+  orderBy: { createdAt: 'asc' },
+})
+assert.equal(workflowJobs.length, 2)
+assert.equal(workflowJobs[0].dependencies.length, 0)
+assert.equal(workflowJobs[1].dependencies.length, 1)
+assert.equal(
+  workflowJobs[1].dependencies[0].dependencyJobId,
+  workflowJobs[0].id,
+)
+
 const eventsA = await request('/api/v1/events?limit=100', { token: userA.token })
 const eventsB = await request('/api/v1/events?limit=100', { token: userB.token })
 assertStatus(eventsA, 200, 'list owner A events')
@@ -147,7 +176,7 @@ const metricsA = await request('/api/v1/metrics', { token: userA.token })
 const metricsB = await request('/api/v1/metrics', { token: userB.token })
 assertStatus(metricsA, 200, 'owner A metrics')
 assertStatus(metricsB, 200, 'owner B metrics')
-assert.equal(metricsA.payload.data.totalJobs, 1)
+assert.equal(metricsA.payload.data.totalJobs, 3)
 assert.equal(metricsB.payload.data.totalJobs, 0)
 
 const foreignCancel = await request(`/api/v1/jobs/${jobA.id}/cancel`, {

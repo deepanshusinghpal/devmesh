@@ -84,6 +84,8 @@ function App() {
   const [loadingWorkflows, setLoadingWorkflows] = useState(false)
   const [loadingEvents, setLoadingEvents] = useState(false)
   const [loadingJobs, setLoadingJobs] = useState(true)
+  const [jobsError, setJobsError] = useState('')
+  const [jobsRefresh, setJobsRefresh] = useState(0)
   const [projectId, setProjectId] = useState('')
   const [projectName, setProjectName] = useState('')
   const [selectedJob, setSelectedJob] = useState(null)
@@ -229,6 +231,7 @@ useEffect(() => {
       }
     } catch (error) {
       console.error('Failed to refresh jobs:', error)
+      if (!cancelled) setJobsError(error.message || 'Unable to load jobs')
     } finally {
       if (!cancelled) {
         setLoadingJobs(false)
@@ -244,7 +247,7 @@ useEffect(() => {
     cancelled = true
     window.clearInterval(refreshInterval)
   }
-}, [authToken])
+}, [authToken, jobsRefresh])
 
 // Refresh metrics from the API.
 useEffect(() => {
@@ -1136,7 +1139,9 @@ async function runWorkflow(workflowId) {
 
                   </tr>)}
 
-                  {filteredJobs.length === 0 && <tr><td colSpan={6} className="empty-state">No jobs match your search.</td></tr>}
+                  {loadingJobs && <tr><td colSpan={6} className="empty-state">Loading jobs…</td></tr>}
+                  {!loadingJobs && jobsError && <tr><td colSpan={6} className="empty-state"><span role="alert">{jobsError}</span> <button className="text-button" onClick={() => setJobsRefresh(value => value + 1)}>Retry</button></td></tr>}
+                  {!loadingJobs && !jobsError && filteredJobs.length === 0 && <tr><td colSpan={6} className="empty-state">{jobs.length ? 'No jobs match your search.' : 'No jobs yet. Create your first job to see it here.'}</td></tr>}
 
                 </tbody>
 

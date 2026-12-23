@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { Queue, Worker } from 'bullmq'
-import { areDependenciesComplete } from './dependencies.js'
+import { enqueueDependentsForCompletedJob, reconcileQueuedDependents } from './dependencies.js'
 import { isRetryGenerationCurrent } from './retry-generation.js'
 import { generateReport } from './report.js'
 import IORedis from 'ioredis'
@@ -24,6 +24,7 @@ const workerInstanceId = `worker-${process.pid}-${randomUUID().slice(0, 8)}`
 const workerHeartbeatKey = `devmesh:workers:${workerInstanceId}`
 const activeQueueJobs = new Set()
 let heartbeatInterval
+let dependencyReconcileInterval
 
 async function publishWorkerHeartbeat() {
   try {
@@ -160,42 +161,29 @@ async function processJob(job) {
 
 async function enqueueReadyDependents(completedJobId) {
   try {
-    const links = await prisma.jobDependency.findMany({
-      where: { dependencyJobId: completedJobId },
-      include: {
-        dependentJob: {
-          include: {
-            dependencies: {
-              include: {
-                dependencyJob: { select: { id: true, status: true } },
-              },
-            },
-          },
-        },
-      },
+    await enqueueDependentsForCompletedJob({
+      prisma,
+      queue: dependencyQueue,
+      completedJobId,
     })
+  } catch (error) {
+    console.error('[worker] could not enqueue ready dependent jobs:', error.message)
+  }
+}
 
-    for (const link of links) {
-      const dependent = link.dependentJob
-      if (
-        dependent.status !== 'QUEUED' ||
-        !areDependenciesComplete(dependent.dependencies)
-      ) {
-        continue
-      }
-
-      await dependencyQueue.add(
-        dependent.type,
-        { jobId: dependent.id, retryGeneration: dependent.retryGeneration },
-        {
-          jobId: dependent.id,
-          attempts: dependent.maxAttempts,
-          backoff: { type: 'exponential', delay: 1000 },
-        },
+async function reconcileDependencies() {
+  try {
+    const result = await reconcileQueuedDependents({
+      prisma,
+      queue: dependencyQueue,
+    })
+    if (result.enqueued > 0) {
+      console.log(
+        `[worker] dependency reconciliation enqueued ${result.enqueued} of ${result.scanned} queued dependent job(s)`,
       )
     }
   } catch (error) {
-    console.error('[worker] could not enqueue ready dependent jobs:', error.message)
+    console.error('[worker] dependency reconciliation failed:', error.message)
   }
 }
 
@@ -502,7 +490,10 @@ const worker = new Worker(
 worker.on('ready', () => {
   console.log(`[worker] ready; queue=${QUEUE_NAME}`)
   void publishWorkerHeartbeat()
+  void reconcileDependencies()
   heartbeatInterval = setInterval(() => void publishWorkerHeartbeat(), 15000)
+  dependencyReconcileInterval = setInterval(() => void reconcileDependencies(), 15000)
+  dependencyReconcileInterval.unref?.()
   heartbeatInterval.unref?.()
 })
 
@@ -540,6 +531,7 @@ async function shutdown(signal) {
 
   try {
     if (heartbeatInterval) clearInterval(heartbeatInterval)
+    if (dependencyReconcileInterval) clearInterval(dependencyReconcileInterval)
     await connection.del(workerHeartbeatKey)
     await worker.close()
     await dependencyQueue.close()

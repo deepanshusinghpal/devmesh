@@ -11,7 +11,7 @@ async function request(path, { token, method = 'GET', body } = {}) {
   if (token) {
     headers.cookie = token
     headers['x-devmesh-request'] = '1'
-    headers.origin = 'http://localhost:4173'
+    headers.origin = 'http://localhost:5173'
   }
   if (body !== undefined) headers['content-type'] = 'application/json'
 

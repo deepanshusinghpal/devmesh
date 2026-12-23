@@ -102,27 +102,31 @@ jobs:
           set -euo pipefail
           node apps/api/src/index.js > /tmp/devmesh-api.log 2>&1 &
           api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          API_PORT=4001 node apps/api/src/index.js > /tmp/devmesh-api-2.log 2>&1 &
+          api_2_pid=$!
+          trap 'kill "$api_pid" "$api_2_pid" 2>/dev/null || true; wait "$api_pid" "$api_2_pid" 2>/dev/null || true' EXIT
 
-          ready=false
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4000/health >/dev/null; then
-              ready=true
-              break
-            fi
-            if ! kill -0 "$api_pid" 2>/dev/null; then
-              cat /tmp/devmesh-api.log
+          for port in 4000 4001; do
+            ready=false
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent "http://127.0.0.1:$port/health" >/dev/null; then
+                ready=true
+                break
+              fi
+              if ! kill -0 "$api_pid" 2>/dev/null || ! kill -0 "$api_2_pid" 2>/dev/null; then
+                cat /tmp/devmesh-api.log /tmp/devmesh-api-2.log
+                exit 1
+              fi
+              sleep 2
+            done
+            if [ "$ready" != true ]; then
+              cat /tmp/devmesh-api.log /tmp/devmesh-api-2.log
               exit 1
             fi
-            sleep 2
           done
 
-          if [ "$ready" != true ]; then
-            cat /tmp/devmesh-api.log
-            exit 1
-          fi
-
           node apps/api/test/integration-smoke.js
+          node apps/api/test/distributed-rate-limit-smoke.js
 
       - name: Start worker and run worker integration checks
         shell: bash
@@ -130,24 +134,27 @@ jobs:
           set -euo pipefail
           node apps/worker/src/index.js > /tmp/devmesh-worker.log 2>&1 &
           worker_pid=$!
-          trap 'kill "$worker_pid" 2>/dev/null || true; wait "$worker_pid" 2>/dev/null || true' EXIT
+          node apps/worker/src/index.js > /tmp/devmesh-worker-2.log 2>&1 &
+          worker_2_pid=$!
+          trap 'kill "$worker_pid" "$worker_2_pid" 2>/dev/null || true; wait "$worker_pid" "$worker_2_pid" 2>/dev/null || true' EXIT
 
-          ready=false
-          for attempt in $(seq 1 30); do
-            if grep -q "\\[worker\\] ready" /tmp/devmesh-worker.log; then
-              ready=true
-              break
-            fi
-            if ! kill -0 "$worker_pid" 2>/dev/null; then
-              cat /tmp/devmesh-worker.log
+          for log in /tmp/devmesh-worker.log /tmp/devmesh-worker-2.log; do
+            ready=false
+            for attempt in $(seq 1 30); do
+              if grep -q "\\[worker\\] ready" "$log"; then
+                ready=true
+                break
+              fi
+              if ! kill -0 "$worker_pid" 2>/dev/null || ! kill -0 "$worker_2_pid" 2>/dev/null; then
+                cat /tmp/devmesh-worker.log /tmp/devmesh-worker-2.log
+                exit 1
+              fi
+              sleep 1
+            done
+            if [ "$ready" != true ]; then
+              cat /tmp/devmesh-worker.log /tmp/devmesh-worker-2.log
               exit 1
             fi
-            sleep 1
           done
-
-          if [ "$ready" != true ]; then
-            cat /tmp/devmesh-worker.log
-            exit 1
-          fi
 
           node apps/worker/test/integration-smoke.js

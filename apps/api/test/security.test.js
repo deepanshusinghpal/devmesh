@@ -80,3 +80,22 @@ test('security headers are applied to a response', () => {
   assert.equal(response.headers['Referrer-Policy'], 'no-referrer')
   assert.equal(response.headers['Permissions-Policy'], 'camera=(), microphone=(), geolocation=()')
 })
+
+
+test('rate limiter bounds memory when many unique client addresses arrive', () => {
+  let time = 0
+  const limit = createRateLimiter({ windowMs: 60_000, maxRequests: 1, now: () => time })
+  const firstResponse = responseRecorder()
+
+  limit({ ip: 'client-0' }, firstResponse, () => {})
+  for (let index = 1; index <= 10000; index += 1) {
+    limit({ ip: `client-${index}` }, responseRecorder(), () => {})
+  }
+
+  // The oldest entry is evicted once the bounded client table is full.
+  const afterEviction = responseRecorder()
+  let nextCalled = false
+  limit({ ip: 'client-0' }, afterEviction, () => { nextCalled = true })
+  assert.equal(nextCalled, true)
+  assert.equal(afterEviction.headers['RateLimit-Remaining'], '0')
+})

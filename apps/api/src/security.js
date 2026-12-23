@@ -1,5 +1,6 @@
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000
 const DEFAULT_MAX_REQUESTS = 600
+const MAX_TRACKED_CLIENTS = 10000
 
 export function securityHeaders(_req, res, next) {
   res.set({
@@ -32,15 +33,20 @@ export function createRateLimiter({
     let client = clients.get(key)
 
     if (!client || currentTime - client.startedAt >= windowMs) {
+      if (!client) {
+        // Prune expired entries before admitting a new address, then enforce a
+        // hard ceiling even if every tracked address is still inside its window.
+        if (clients.size >= MAX_TRACKED_CLIENTS) {
+          for (const [clientKey, entry] of clients) {
+            if (currentTime - entry.startedAt >= windowMs) clients.delete(clientKey)
+          }
+        }
+        while (clients.size >= MAX_TRACKED_CLIENTS) {
+          clients.delete(clients.keys().next().value)
+        }
+      }
       client = { startedAt: currentTime, count: 0 }
       clients.set(key, client)
-    }
-
-    // Keep a burst of unique client addresses from growing this map forever.
-    if (clients.size > 10000) {
-      for (const [clientKey, entry] of clients) {
-        if (currentTime - entry.startedAt >= windowMs) clients.delete(clientKey)
-      }
     }
 
     client.count += 1

@@ -31,7 +31,13 @@ jobs:
       - name: Build all workspaces
         run: npm run build
 
-      - name: Build the dashboard container image
+      - name: Build API container image
+        run: docker build --target api -t devmesh-api-ci .
+
+      - name: Build worker container image
+        run: docker build --target worker -t devmesh-worker-ci .
+
+      - name: Build dashboard container image
         run: docker build --target web --build-arg VITE_API_URL=http://localhost:4000 -t devmesh-web-ci .
 
   integration:

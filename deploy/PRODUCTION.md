@@ -10,6 +10,8 @@ This guide deploys the API, worker, and dashboard as separate Docker Compose ser
 - Two HTTPS hostnames on the same registrable domain, for example `app.example.com` and `api.example.com`.
 - A reverse proxy (Caddy, Nginx, or an equivalent managed ingress) that terminates HTTPS and routes the dashboard hostname to `127.0.0.1:4173` and the API hostname to `127.0.0.1:4000`.
 
+A ready-to-edit Caddy example is provided at [`deploy/Caddyfile.example`](Caddyfile.example). Point both DNS records at the host, allow inbound ports 80/443, and replace the example hostnames before starting Caddy.
+
 The dashboard and API should use sibling subdomains of the same site. The API session cookie uses `SameSite=Lax`; hosting the dashboard and API on unrelated registrable domains can prevent the browser from sending that cookie.
 
 ## Configure secrets

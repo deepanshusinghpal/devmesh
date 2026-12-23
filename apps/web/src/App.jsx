@@ -81,6 +81,7 @@ function App() {
   const [loadingEvents, setLoadingEvents] = useState(false)
   const [loadingJobs, setLoadingJobs] = useState(true)
   const [projectId, setProjectId] = useState('')
+  const [projectName, setProjectName] = useState('')
   const [selectedJob, setSelectedJob] = useState(null)
   const inputInitializedFor = useRef(null)
   const [editedJobPayload, setEditedJobPayload] = useState('')
@@ -97,6 +98,7 @@ useEffect(() => {
     setAuthToken('')
     setAuthUser(null)
     setProjectId('')
+    setProjectName('')
     setSelectedJob(null)
     setJobDetails(null)
   }
@@ -144,10 +146,16 @@ useEffect(() => {
       const response = await apiFetch(`${API_BASE_URL}/api/v1/projects`, { cache: 'no-store' })
       if (!response.ok) throw new Error('Could not load projects')
       const result = await response.json()
-      if (!cancelled) setProjectId(result.data[0]?.id ?? '')
+      if (!cancelled) {
+        setProjectId(result.data[0]?.id ?? '')
+        setProjectName(result.data[0]?.name ?? '')
+      }
     } catch (error) {
       console.error('Failed to load projects:', error)
-      if (!cancelled) setProjectId('')
+      if (!cancelled) {
+        setProjectId('')
+        setProjectName('')
+      }
     }
   }
 
@@ -742,9 +750,9 @@ async function runWorkflow(workflowId) {
 
         <button className="workspace-switcher">
 
-          <div className="workspace-avatar">A</div>
+          <div className="workspace-avatar">{(projectName || 'D').slice(0, 1).toUpperCase()}</div>
 
-          <div className="workspace-copy"><strong>Acme Workspace</strong><span>Free workspace</span></div>
+          <div className="workspace-copy"><strong>{projectName || 'Your workspace'}</strong><span>Project workspace</span></div>
 
           <ChevronDown size={15} className="muted-icon"/>
 
@@ -848,7 +856,7 @@ async function runWorkflow(workflowId) {
 
               <div className="eyebrow"><Sparkles size={13}/> DEVMESH CONTROL PLANE</div>
 
-              <h1>{activeNav === 'Overview' ? 'Good afternoon, Deepanshu' : activeNav}</h1>
+              <h1>{activeNav === 'Overview' ? `Welcome, ${authUser.displayName?.trim() || authUser.email.split('@')[0]}` : activeNav}</h1>
 
               <p className="page-subtitle">{activeNav === 'Overview' ? 'Here’s what’s happening across your job infrastructure.' : `Monitor and manage your ${activeNav.toLowerCase()} across the workspace.`}</p>
 

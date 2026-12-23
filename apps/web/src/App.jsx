@@ -664,6 +664,7 @@ async function runWorkflow(workflowId) {
       setAuthChecking(true)
       setAuthPassword('')
       setProjectId('')
+      setProjectName('')
     } catch (error) {
       setAuthError(error.message || 'Unable to authenticate')
     } finally {
@@ -679,6 +680,7 @@ async function runWorkflow(workflowId) {
     setJobs([])
     setMetrics(null)
     setProjectId('')
+    setProjectName('')
     setSelectedJob(null)
     setJobDetails(null)
     setWorkflows([])

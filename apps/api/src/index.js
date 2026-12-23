@@ -24,6 +24,11 @@ const { prisma } = await import('@devmesh/database')
 
 const app = express()
 const port = Number(process.env.API_PORT ?? 4000)
+const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0)
+if (!Number.isSafeInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) {
+  throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 5')
+}
+app.set('trust proxy', trustProxyHops)
 const authTokenSecret = validateAuthSecret(process.env.AUTH_TOKEN_SECRET ?? '')
 
 const authMiddleware = createAuthMiddleware(authTokenSecret)

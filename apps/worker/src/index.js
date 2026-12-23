@@ -138,6 +138,7 @@ async function processJob(job) {
     case 'notification.send': {
       return sendNotification({
         ...payload,
+        message: typeof payload.message === 'string' && payload.message.trim() ? payload.message : job.name,
         idempotencyKey: `devmesh-job-${job.id}-generation-${job.retryGeneration}`,
       })
     }

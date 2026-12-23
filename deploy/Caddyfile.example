@@ -1,0 +1,11 @@
+# Replace both hostnames with DNS names that point to this server.
+# Caddy obtains and renews HTTPS certificates automatically.
+app.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:4173
+}
+
+api.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:4000
+}

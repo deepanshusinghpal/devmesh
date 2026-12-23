@@ -21,10 +21,12 @@ DevMesh is a JavaScript-first monorepo for submitting, processing, retrying, and
 - Expose live job, queue, and worker-heartbeat metrics through the API.
 - Register and sign in with password hashing and short-lived signed access tokens.
 - Restrict project, job, workflow, event, and job-derived metric queries to the authenticated user's projects.
-- Apply baseline security headers and API request limits.
+- Apply baseline security headers and Redis-backed request limits shared across API instances; requests fail closed if the limiter is unavailable.
+- Recover jobs left running by a crashed worker after its heartbeat lease expires, preserving attempt history and enforcing the configured retry budget.
+- Reconcile missed database-to-queue submissions with bounded, cursor-based scans so large queues make progress without unbounded work in one worker cycle.
 - Browse a recent execution-event feed and inspect job status distribution from dedicated dashboard views.
 - Display live API/database/Redis readiness in the dashboard and gate the container dashboard startup on API health.
-- Run a workspace build in GitHub Actions for pull requests and pushes to `main`.
+- Run unit, build, Docker-image, API, and worker integration checks in GitHub Actions; integration coverage starts two API instances and two worker instances to verify shared rate limits and duplicate-execution protection.
 
 ## Repository layout
 
@@ -138,6 +140,9 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 - Worker availability is based on short-lived Redis heartbeats; the dashboard reports workers that have checked in recently.
 - All `/api/v1` routes except registration and login require an `Authorization: Bearer <token>` header. Access tokens expire after eight hours. The health check remains public so container orchestration can verify readiness.
 - Passwords are hashed with scrypt and a random salt; the API never returns password hashes.
+- API rate limits use atomic Redis counters and are shared across API replicas. If Redis cannot enforce a limit, the API returns `503` rather than bypassing request protection.
+- Worker crash recovery waits for the worker heartbeat lease to expire before re-queuing a stale `RUNNING` job. The interrupted attempt is recorded as failed; jobs that have exhausted their configured attempts are failed and their dependent jobs are cancelled.
+- Queue reconciliation scans at most 1,000 queued jobs per worker cycle, resumes from a cursor on the next cycle, and uses deterministic queue IDs to make repeated submissions idempotent.
 - Project and job data endpoints enforce project ownership. Infrastructure queue and worker counts remain shared system metrics.
 - The Compose fallback `AUTH_TOKEN_SECRET` and default `NODE_ENV=development` are for local development only. The API refuses the known local/example secrets when `NODE_ENV=production`. Before any shared or public deployment, set `NODE_ENV=production`, set `AUTH_TOKEN_SECRET` to a strong random value of at least 32 bytes, replace all local database credentials, configure HTTPS, and review rate limiting for your hosting topology.
 - Access tokens are held in the browser session storage and are removed when the user signs out or closes the browser session. As with any browser-held bearer token, an XSS vulnerability could expose it; production deployments should add a stricter Content Security Policy and consider a secure HttpOnly cookie/session design.

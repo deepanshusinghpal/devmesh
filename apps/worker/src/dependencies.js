@@ -10,7 +10,9 @@ function queueOptions(job) {
     : job.id
   return {
     jobId: queueId,
-    attempts: job.maxAttempts,
+    attempts: job.errorMessage?.startsWith('Worker lease expired')
+      ? Math.max(1, job.maxAttempts - job.attemptCount)
+      : job.maxAttempts,
     backoff: { type: 'exponential', delay: 1000 },
   }
 }

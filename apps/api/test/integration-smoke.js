@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { prisma } from '@devmesh/database'
 
 const baseUrl = process.env.DEVMESH_API_URL ?? 'http://127.0.0.1:4000'
 const suffix = randomUUID()
@@ -161,4 +162,37 @@ const ownCancel = await request(`/api/v1/jobs/${jobA.id}/cancel`, {
 })
 assertStatus(ownCancel, 200, 'cancel own queued job')
 
-console.log('API integration smoke tests passed: authentication, account isolation, job/workflow access, events, metrics, and cancellation.')
+// Exercise the manual retry API against persisted job state. The worker is not
+// started in this smoke test, so mark the job failed directly before retrying.
+const retryJobResponse = await request('/api/v1/jobs', {
+  token: userA.token,
+  method: 'POST',
+  body: {
+    name: 'Retry generation integration job',
+    type: 'file.process',
+    projectId: projectA.id,
+    payload: { text: 'retry generation integration' },
+  },
+})
+assertStatus(retryJobResponse, 202, 'create retry integration job')
+const retryJob = retryJobResponse.payload.data
+await prisma.job.update({
+  where: { id: retryJob.id },
+  data: { status: 'FAILED', completedAt: new Date(), errorMessage: 'integration test failure' },
+})
+
+const manualRetry = await request(`/api/v1/jobs/${retryJob.id}/retry`, {
+  token: userA.token,
+  method: 'POST',
+})
+assertStatus(manualRetry, 202, 'manually retry failed job')
+assert.equal(manualRetry.payload.data.retryGeneration, 1)
+assert.equal(manualRetry.payload.data.status, 'QUEUED')
+
+const retriedJob = await prisma.job.findUnique({ where: { id: retryJob.id } })
+assert.equal(retriedJob.retryGeneration, 1)
+assert.equal(retriedJob.status, 'QUEUED')
+
+await prisma.$disconnect()
+
+console.log('API integration smoke tests passed: authentication, account isolation, job/workflow access, events, metrics, cancellation, and retry generations.')

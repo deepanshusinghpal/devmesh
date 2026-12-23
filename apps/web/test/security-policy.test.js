@@ -13,6 +13,13 @@ test('CSP restricts scripts, frames, objects, forms, and network connections', (
   assert.match(policy, /style-src 'self' 'unsafe-inline'/)
 })
 
+test('development CSP permits the local Vite HMR websocket only in development', () => {
+  const policy = createContentSecurityPolicy('http://localhost:4000', { development: true })
+  assert.match(policy, /ws:\/\/localhost:5173/)
+  assert.match(policy, /ws:\/\/127\.0\.0\.1:5173/)
+  assert.doesNotMatch(createContentSecurityPolicy('http://localhost:4000'), /ws:\/\//)
+})
+
 test('CSP rejects invalid and non-HTTP API URLs', () => {
   assert.throws(() => createContentSecurityPolicy('not a URL'), /valid HTTP or HTTPS URL/)
   assert.throws(() => createContentSecurityPolicy('javascript:alert(1)'), /valid HTTP or HTTPS URL/)

@@ -1,4 +1,4 @@
-export function createContentSecurityPolicy(apiBaseUrl) {
+export function createContentSecurityPolicy(apiBaseUrl, { development = false } = {}) {
   let apiOrigin
 
   try {
@@ -11,6 +11,10 @@ export function createContentSecurityPolicy(apiBaseUrl) {
     throw new TypeError('VITE_API_URL must be a valid HTTP or HTTPS URL')
   }
 
+  const developmentConnections = development
+    ? " ws://localhost:5173 ws://127.0.0.1:5173"
+    : ''
+
   return [
     "default-src 'self'",
     "base-uri 'self'",
@@ -21,6 +25,6 @@ export function createContentSecurityPolicy(apiBaseUrl) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self' ${apiOrigin}`,
+    `connect-src 'self' ${apiOrigin}${developmentConnections}`,
   ].join('; ')
 }

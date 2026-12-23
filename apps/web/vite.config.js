@@ -1,6 +1,9 @@
 import { defineConfig, loadEnv } from 'vite'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { createContentSecurityPolicy } from './src/security-policy.js'
+
+const envDir = fileURLToPath(new URL('../../', import.meta.url))
 
 function securityPolicyPlugin(policy) {
   return {
@@ -23,12 +26,12 @@ function securityPolicyPlugin(policy) {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '../../', 'VITE_')
-  const apiBaseUrl = env.VITE_API_URL || 'http://localhost:4000'
-  const policy = createContentSecurityPolicy(apiBaseUrl)
+  const env = loadEnv(mode, envDir, 'VITE_')
+  const apiBaseUrl = env.VITE_API_URL || process.env.VITE_API_URL || 'http://localhost:4000'
+  const policy = createContentSecurityPolicy(apiBaseUrl, { development: mode === 'development' })
 
   return {
-    envDir: '../../',
+    envDir,
     plugins: [react(), securityPolicyPlugin(policy)],
     server: { port: 5173 },
   }

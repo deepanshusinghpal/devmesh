@@ -46,7 +46,7 @@ export async function recoverOrphanedRunningJobs({
     const durationMs = job.startedAt
       ? Math.max(0, finishedAt.getTime() - job.startedAt.getTime())
       : null
-    const attemptsUsed = job.attempts?.length ?? 0
+    const attemptsUsed = job.attemptCount ?? job.attempts?.length ?? 0
     const hasAttemptsLeft = attemptsUsed < job.maxAttempts
     const nextStatus = hasAttemptsLeft ? 'QUEUED' : 'FAILED'
     const message = hasAttemptsLeft
@@ -104,7 +104,7 @@ export async function recoverOrphanedRunningJobs({
         job.type,
         { jobId: job.id, retryGeneration: job.retryGeneration },
         {
-          jobId: job.id,
+          jobId: `${job.id}-recovery-${job.retryGeneration}-${attemptsUsed}`,
           attempts: Math.max(1, job.maxAttempts - attemptsUsed),
           backoff: { type: 'exponential', delay: 1000 },
         },

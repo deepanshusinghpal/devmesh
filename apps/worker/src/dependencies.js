@@ -5,8 +5,11 @@ export function areDependenciesComplete(dependencies = []) {
 }
 
 function queueOptions(job) {
+  const queueId = job.errorMessage?.startsWith('Worker lease expired')
+    ? `${job.id}-recovery-${job.retryGeneration}-${job.attemptCount}`
+    : job.id
   return {
-    jobId: job.id,
+    jobId: queueId,
     attempts: job.maxAttempts,
     backoff: { type: 'exponential', delay: 1000 },
   }

@@ -109,6 +109,7 @@ try {
       type: 'file.process',
       payload: { text: 'recovered after worker loss' },
       status: 'RUNNING',
+      attemptCount: 1,
       startedAt: new Date(Date.now() - 120000),
       attempts: {
         create: {

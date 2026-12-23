@@ -36,6 +36,7 @@ const staleJob = () => ({
   startedAt: new Date('2026-01-01T00:00:00.000Z'),
   retryGeneration: 2,
   maxAttempts: 3,
+  attemptCount: 1,
   attempts: [{
     id: 'attempt-1',
     workerId: 'worker-dead',

@@ -66,16 +66,23 @@ export async function reconcileQueuedDependents({
   prisma,
   queue,
   batchSize = 100,
+  maxJobsPerRun = 1000,
+  cursor: initialCursor = null,
 }) {
   if (!Number.isInteger(batchSize) || batchSize < 1) {
     throw new TypeError('batchSize must be a positive integer')
   }
+  if (!Number.isInteger(maxJobsPerRun) || maxJobsPerRun < 1) {
+    throw new TypeError('maxJobsPerRun must be a positive integer')
+  }
 
-  let cursor
+  let cursor = initialCursor
   let scanned = 0
   let enqueued = 0
+  let hasMore = false
 
-  while (true) {
+  while (scanned < maxJobsPerRun) {
+    const take = Math.min(batchSize, maxJobsPerRun - scanned)
     const jobs = await prisma.job.findMany({
       where: { status: 'QUEUED' },
       include: {
@@ -86,11 +93,14 @@ export async function reconcileQueuedDependents({
         },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: batchSize,
+      take,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     })
 
-    if (jobs.length === 0) break
+    if (jobs.length === 0) {
+      cursor = null
+      break
+    }
 
     for (const job of jobs) {
       if (await enqueueIfReady(queue, job)) enqueued += 1
@@ -98,8 +108,17 @@ export async function reconcileQueuedDependents({
 
     scanned += jobs.length
     cursor = jobs[jobs.length - 1].id
-    if (jobs.length < batchSize) break
+    if (jobs.length < take) {
+      cursor = null
+      break
+    }
+    if (scanned >= maxJobsPerRun) hasMore = true
   }
 
-  return { scanned, enqueued }
+  return {
+    scanned,
+    enqueued,
+    nextCursor: hasMore ? cursor : null,
+    hasMore,
+  }
 }

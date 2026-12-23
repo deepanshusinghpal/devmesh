@@ -20,6 +20,6 @@ test('legacy queue messages are treated as generation zero, not current generati
 
 test('rejects invalid generation values', () => {
   assert.equal(isRetryGenerationCurrent('1', 1), false)
-  assert.equal(isRetryGenerationCurrent(-1, -1), true)
+  assert.equal(isRetryGenerationCurrent(-1, -1), false)
   assert.equal(isRetryGenerationCurrent(1, null), false)
 })

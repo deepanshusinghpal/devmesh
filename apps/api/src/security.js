@@ -72,3 +72,80 @@ export function createRateLimiter({
     return next()
   }
 }
+
+const REDIS_RATE_LIMIT_SCRIPT = 'local current = redis.call("INCR", KEYS[1])\n' +
+  'local ttl = redis.call("PTTL", KEYS[1])\n' +
+  'if current == 1 or ttl < 0 then\n' +
+  '  redis.call("PEXPIRE", KEYS[1], ARGV[1])\n' +
+  '  ttl = redis.call("PTTL", KEYS[1])\n' +
+  'end\n' +
+  'return { current, ttl }'
+
+export function createRedisRateLimiter({
+  redis,
+  windowMs = DEFAULT_WINDOW_MS,
+  maxRequests = DEFAULT_MAX_REQUESTS,
+  keyPrefix = 'devmesh:rate-limit:api',
+} = {}) {
+  if (!redis || typeof redis.eval !== 'function') {
+    throw new TypeError('redis must provide an eval method')
+  }
+  if (!Number.isInteger(windowMs) || windowMs < 1) {
+    throw new TypeError('windowMs must be a positive integer')
+  }
+  if (!Number.isInteger(maxRequests) || maxRequests < 1) {
+    throw new TypeError('maxRequests must be a positive integer')
+  }
+  if (typeof keyPrefix !== 'string' || !keyPrefix.trim()) {
+    throw new TypeError('keyPrefix must be a non-empty string')
+  }
+
+  return async function redisRateLimit(req, res, next) {
+    const clientAddress = req.ip || req.socket?.remoteAddress || 'unknown'
+    const key = keyPrefix + ':' + encodeURIComponent(clientAddress)
+    let result
+
+    try {
+      result = await redis.eval(REDIS_RATE_LIMIT_SCRIPT, 1, key, String(windowMs))
+    } catch {
+      res.set({ 'Retry-After': '1', 'Cache-Control': 'no-store' })
+      return res.status(503).json({
+        error: {
+          code: 'RATE_LIMITER_UNAVAILABLE',
+          message: 'Request protection is temporarily unavailable. Please retry shortly.',
+        },
+      })
+    }
+
+    const count = Number(result?.[0])
+    const ttlMs = Number(result?.[1])
+    if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(ttlMs) || ttlMs < 0) {
+      res.set({ 'Retry-After': '1', 'Cache-Control': 'no-store' })
+      return res.status(503).json({
+        error: {
+          code: 'RATE_LIMITER_UNAVAILABLE',
+          message: 'Request protection returned an invalid response.',
+        },
+      })
+    }
+
+    const resetSeconds = Math.max(1, Math.ceil(ttlMs / 1000))
+    res.set({
+      'RateLimit-Limit': String(maxRequests),
+      'RateLimit-Remaining': String(Math.max(0, maxRequests - count)),
+      'RateLimit-Reset': String(resetSeconds),
+    })
+
+    if (count > maxRequests) {
+      res.set('Retry-After', String(resetSeconds))
+      return res.status(429).json({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many requests. Please try again later.',
+        },
+      })
+    }
+
+    return next()
+  }
+}

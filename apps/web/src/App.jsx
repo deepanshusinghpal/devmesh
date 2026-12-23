@@ -173,7 +173,6 @@ useEffect(() => {
   let cancelled = false
 
   async function loadJobs() {
-    setLoadingJobs(true)
     setJobsError('')
     try {
       const response = await apiFetch(
@@ -1142,7 +1141,7 @@ async function runWorkflow(workflowId) {
                   </tr>)}
 
                   {loadingJobs && <tr><td colSpan={6} className="empty-state">Loading jobs…</td></tr>}
-                  {!loadingJobs && jobsError && <tr><td colSpan={6} className="empty-state"><span role="alert">{jobsError}</span> <button className="text-button" onClick={() => setJobsRefresh(value => value + 1)}>Retry</button></td></tr>}
+                  {!loadingJobs && jobsError && <tr><td colSpan={6} className="empty-state"><span role="alert">{jobsError}</span> <button className="text-button" onClick={() => { setLoadingJobs(true); setJobsRefresh(value => value + 1) }}>Retry</button></td></tr>}
                   {!loadingJobs && !jobsError && filteredJobs.length === 0 && <tr><td colSpan={6} className="empty-state">{jobs.length ? 'No jobs match your search.' : 'No jobs yet. Create your first job to see it here.'}</td></tr>}
 
                 </tbody>

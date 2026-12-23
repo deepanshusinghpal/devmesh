@@ -62,6 +62,7 @@ async function main() {
     throw new Error('Dashboard did not return an HTML document')
   }
   requireHeader(webResponse, 'content-security-policy')
+  requireHeader(webResponse, 'strict-transport-security', 'max-age=')
   requireHeader(webResponse, 'x-content-type-options', 'nosniff')
   requireHeader(webResponse, 'x-frame-options', 'DENY')
 

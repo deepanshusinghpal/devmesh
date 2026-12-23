@@ -143,7 +143,7 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 
 ## Important notes
 
-- `notification.send` is intentionally a local simulation. It does not send real emails or messages.
+- `notification.send` supports real Resend email and signed HTTPS webhook delivery when the worker provider credentials are configured. The `simulation` channel is available for intentional local testing and does not contact external services.
 - Worker availability is based on short-lived Redis heartbeats; the dashboard reports workers that have checked in recently.
 - All `/api/v1` routes except registration, login, and logout require an authenticated session. The dashboard receives an HttpOnly, SameSite=Lax cookie that JavaScript cannot read; the cookie is Secure in production and expires after eight hours. Unsafe cookie-authenticated requests must include the configured web Origin and `X-DevMesh-Request: 1`. The health check remains public so container orchestration can verify readiness.
 - Passwords are hashed with scrypt and a random salt; the API never returns password hashes.

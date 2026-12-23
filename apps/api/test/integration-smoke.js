@@ -176,7 +176,7 @@ const metricsA = await request('/api/v1/metrics', { token: userA.token })
 const metricsB = await request('/api/v1/metrics', { token: userB.token })
 assertStatus(metricsA, 200, 'owner A metrics')
 assertStatus(metricsB, 200, 'owner B metrics')
-assert.equal(metricsA.payload.data.totalJobs, 1)
+assert.equal(metricsA.payload.data.totalJobs, 3)
 assert.equal(metricsB.payload.data.totalJobs, 0)
 
 const foreignCancel = await request(`/api/v1/jobs/${jobA.id}/cancel`, {

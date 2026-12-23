@@ -181,6 +181,14 @@ await prisma.job.update({
   data: { status: 'FAILED', completedAt: new Date(), errorMessage: 'integration test failure' },
 })
 
+const inputUpdate = await request(`/api/v1/jobs/${retryJob.id}/input`, {
+  token: userA.token,
+  method: 'PATCH',
+  body: { payload: { text: 'corrected retry input' } },
+})
+assertStatus(inputUpdate, 200, 'update failed job input before retry')
+assert.equal(inputUpdate.payload.data.payload.text, 'corrected retry input')
+
 const manualRetry = await request(`/api/v1/jobs/${retryJob.id}/retry`, {
   token: userA.token,
   method: 'POST',
@@ -192,6 +200,30 @@ assert.equal(manualRetry.payload.data.status, 'QUEUED')
 const retriedJob = await prisma.job.findUnique({ where: { id: retryJob.id } })
 assert.equal(retriedJob.retryGeneration, 1)
 assert.equal(retriedJob.status, 'QUEUED')
+assert.equal(retriedJob.payload.text, 'corrected retry input')
+
+const idempotencyKey = `integration-${suffix}`
+const idempotentRequest = {
+  name: 'Idempotent integration job',
+  type: 'file.process',
+  projectId: projectA.id,
+  payload: { text: 'only create once' },
+  idempotencyKey,
+}
+const firstIdempotent = await request('/api/v1/jobs', {
+  token: userA.token,
+  method: 'POST',
+  body: idempotentRequest,
+})
+const replayIdempotent = await request('/api/v1/jobs', {
+  token: userA.token,
+  method: 'POST',
+  body: idempotentRequest,
+})
+assertStatus(firstIdempotent, 202, 'create idempotent job')
+assertStatus(replayIdempotent, 200, 'replay idempotent job request')
+assert.equal(firstIdempotent.payload.data.id, replayIdempotent.payload.data.id)
+assert.equal(replayIdempotent.payload.meta.idempotentReplay, true)
 
 await prisma.$disconnect()
 

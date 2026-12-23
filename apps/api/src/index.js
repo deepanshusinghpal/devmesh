@@ -1085,12 +1085,20 @@ app.patch('/api/v1/jobs/:id/input', async (req, res) => {
     }
 
     const updatedJob = await prisma.$transaction(async tx => {
-      const updated = await tx.job.update({
-        where: { id: jobId },
+      // Retry and input editing may race. Only update the payload if the job
+      // is still FAILED in the exact generation we validated above.
+      const claimed = await tx.job.updateMany({
+        where: {
+          id: jobId,
+          status: 'FAILED',
+          retryGeneration: existingJob.retryGeneration,
+        },
         data: {
           payload: nextPayload,
         },
       })
+
+      if (claimed.count !== 1) return null
 
       await tx.jobEvent.create({
         data: {
@@ -1100,8 +1108,16 @@ app.patch('/api/v1/jobs/:id/input', async (req, res) => {
         },
       })
 
-      return updated
+      return tx.job.findUnique({ where: { id: jobId } })
     })
+
+    if (!updatedJob) {
+      return res.status(409).json({
+        error: {
+          message: 'Job state changed while updating input. Refresh and try again.',
+        },
+      })
+    }
 
     return res.status(200).json({ data: updatedJob })
   } catch (error) {

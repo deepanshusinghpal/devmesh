@@ -19,7 +19,9 @@ DevMesh is a JavaScript-first monorepo for submitting, processing, retrying, and
 - Save workflow templates containing 1–20 job steps and run them as sequential dependency chains from the dashboard.
 - Show job details, inputs, results, attempts, and the event timeline in the dashboard.
 - Expose live job, queue, and worker-heartbeat metrics through the API.
-- Register and sign in with password hashing and short-lived signed access tokens.
+- Register and sign in with password hashing and short-lived signed access tokens delivered only in HttpOnly, SameSite=Lax session cookies.
+- Protect cookie-authenticated state changes with exact-origin validation and a custom request header; clear sessions through an explicit logout endpoint.
+- Apply a restrictive dashboard Content Security Policy, API security headers, production HSTS, credentialed exact-origin CORS, and bounded request payloads.
 - Restrict project, job, workflow, event, and job-derived metric queries to the authenticated user's projects.
 - Apply baseline security headers and Redis-backed request limits shared across API instances; requests fail closed if the limiter is unavailable.
 - Recover jobs left running by a crashed worker after its heartbeat lease expires, preserving attempt history and enforcing the configured retry budget.
@@ -120,7 +122,8 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 | --- | --- | --- |
 | GET | `/health` | Check PostgreSQL and Redis connectivity (public readiness check) |
 | POST | `/api/v1/auth/register` | Create an account and its first project |
-| POST | `/api/v1/auth/login` | Sign in and receive a bearer access token |
+| POST | `/api/v1/auth/login` | Sign in and set an HttpOnly session cookie |
+| POST | `/api/v1/auth/logout` | Clear the current session cookie |
 | GET | `/api/v1/auth/me` | Return the current authenticated account |
 | GET | `/api/v1/jobs` | List recent persisted jobs |
 | GET | `/api/v1/jobs/:id` | Inspect a job, its attempts, and event history |
@@ -138,13 +141,13 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 
 - `notification.send` is intentionally a local simulation. It does not send real emails or messages.
 - Worker availability is based on short-lived Redis heartbeats; the dashboard reports workers that have checked in recently.
-- All `/api/v1` routes except registration and login require an `Authorization: Bearer <token>` header. Access tokens expire after eight hours. The health check remains public so container orchestration can verify readiness.
+- All `/api/v1` routes except registration, login, and logout require an authenticated session. The dashboard receives an HttpOnly, SameSite=Lax cookie that JavaScript cannot read; the cookie is Secure in production and expires after eight hours. Unsafe cookie-authenticated requests must include the configured web Origin and `X-DevMesh-Request: 1`. The health check remains public so container orchestration can verify readiness.
 - Passwords are hashed with scrypt and a random salt; the API never returns password hashes.
 - API rate limits use atomic Redis counters and are shared across API replicas. If Redis cannot enforce a limit, the API returns `503` rather than bypassing request protection.
 - Worker crash recovery waits for the worker heartbeat lease to expire before re-queuing a stale `RUNNING` job. The interrupted attempt is recorded as failed; jobs that have exhausted their configured attempts are failed and their dependent jobs are cancelled.
 - Queue reconciliation scans at most 1,000 queued jobs per worker cycle, resumes from a cursor on the next cycle, and uses deterministic queue IDs to make repeated submissions idempotent.
 - Project and job data endpoints enforce project ownership. Infrastructure queue and worker counts remain shared system metrics.
 - The Compose fallback `AUTH_TOKEN_SECRET` and default `NODE_ENV=development` are for local development only. The API refuses the known local/example secrets when `NODE_ENV=production`. Before any shared or public deployment, set `NODE_ENV=production`, set `AUTH_TOKEN_SECRET` to a strong random value of at least 32 bytes, replace all local database credentials, configure HTTPS, and review rate limiting for your hosting topology.
-- Access tokens are held in the browser session storage and are removed when the user signs out or closes the browser session. As with any browser-held bearer token, an XSS vulnerability could expose it; production deployments should add a stricter Content Security Policy and consider a secure HttpOnly cookie/session design.
+- Session credentials are not exposed to JavaScript or stored in browser storage. The dashboard CSP restricts script execution and outbound connections to the configured API origin. Keep the dashboard and API on HTTPS in production, set `WEB_ORIGIN` to the exact dashboard origin, and configure `VITE_API_URL` to the API origin.
 - The local seed creates a placeholder account with no login support. It remains separate from accounts created through registration.
 - The metrics endpoint reports lifetime job totals and the last 24 hours of completed/failed outcomes. Historical throughput charts and persistent time-series metrics are not implemented yet.

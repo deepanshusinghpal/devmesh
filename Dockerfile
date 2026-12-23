@@ -14,10 +14,12 @@ RUN npm run build
 
 FROM build AS api
 ENV NODE_ENV=production
+USER node
 CMD ["npm", "run", "start", "--workspace", "@devmesh/api"]
 
 FROM build AS worker
 ENV NODE_ENV=production
+USER node
 CMD ["npm", "run", "start", "--workspace", "@devmesh/worker"]
 
 # Serve the compiled dashboard with Nginx; Vite's preview server is for local preview only.

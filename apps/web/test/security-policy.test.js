@@ -1,0 +1,19 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createContentSecurityPolicy } from '../src/security-policy.js'
+
+test('CSP restricts scripts, frames, objects, forms, and network connections', () => {
+  const policy = createContentSecurityPolicy('https://api.devmesh.example/v1')
+  assert.match(policy, /default-src 'self'/)
+  assert.match(policy, /script-src 'self'/)
+  assert.match(policy, /object-src 'none'/)
+  assert.match(policy, /frame-ancestors 'none'/)
+  assert.match(policy, /form-action 'self'/)
+  assert.match(policy, /connect-src 'self' https:\/\/api\.devmesh\.example/)
+  assert.match(policy, /style-src 'self' 'unsafe-inline'/)
+})
+
+test('CSP rejects invalid and non-HTTP API URLs', () => {
+  assert.throws(() => createContentSecurityPolicy('not a URL'), /valid HTTP or HTTPS URL/)
+  assert.throws(() => createContentSecurityPolicy('javascript:alert(1)'), /valid HTTP or HTTPS URL/)
+})

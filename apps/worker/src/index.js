@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { Queue, Worker } from 'bullmq'
 import { enqueueDependentsForCompletedJob, reconcileQueuedDependents } from './dependencies.js'
+import { recoverOrphanedRunningJobs } from './recovery.js'
 import { isRetryGenerationCurrent } from './retry-generation.js'
 import { generateReport } from './report.js'
 import IORedis from 'ioredis'
@@ -173,13 +174,22 @@ async function enqueueReadyDependents(completedJobId) {
 
 async function reconcileDependencies() {
   try {
+    const recovery = await recoverOrphanedRunningJobs({
+      prisma,
+      queue: dependencyQueue,
+      redis: connection,
+      onExhausted: cancelBlockedDependents,
+    })
+    if (recovery.recovered > 0 || recovery.exhausted > 0) {
+      console.log(`[worker] recovered ${recovery.recovered} orphaned job(s); ${recovery.exhausted} exhausted`)
+    }
     const result = await reconcileQueuedDependents({
       prisma,
       queue: dependencyQueue,
     })
     if (result.enqueued > 0) {
       console.log(
-        `[worker] dependency reconciliation enqueued ${result.enqueued} of ${result.scanned} queued dependent job(s)`,
+        `[worker] queue reconciliation enqueued ${result.enqueued} of ${result.scanned} queued job(s)`,
       )
     }
   } catch (error) {
@@ -293,7 +303,7 @@ const worker = new Worker(
             attempt,
             status: 'RUNNING',
             startedAt,
-            workerId: `worker-${process.pid}`,
+            workerId: workerInstanceId,
           },
         })
 

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { Queue } from 'bullmq'
 import IORedis from 'ioredis'
 import { prisma } from '@devmesh/database'
+import { recoverOrphanedRunningJobs } from '../src/recovery.js'
 
 const connection = new IORedis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379', {
   maxRetriesPerRequest: null,
@@ -101,6 +102,45 @@ try {
   })
   assert.equal(generationAttempts, 1)
 
+  const orphaned = await prisma.job.create({
+    data: {
+      projectId,
+      name: 'Worker crash recovery integration',
+      type: 'file.process',
+      payload: { text: 'recovered after worker loss' },
+      status: 'RUNNING',
+      attemptCount: 1,
+      startedAt: new Date(Date.now() - 120000),
+      attempts: {
+        create: {
+          attempt: 1,
+          status: 'RUNNING',
+          startedAt: new Date(Date.now() - 120000),
+          workerId: 'worker-that-no-longer-exists',
+        },
+      },
+    },
+  })
+  const recovery = await recoverOrphanedRunningJobs({
+    prisma,
+    queue,
+    redis: connection,
+    staleAfterMs: 60000,
+  })
+  assert.equal(recovery.recovered, 1)
+  const recovered = await waitFor(async () => {
+    const job = await prisma.job.findUnique({ where: { id: orphaned.id } })
+    return job?.status === 'COMPLETED' ? job : null
+  }, 'orphaned running job recovery')
+  assert.equal(recovered.attemptCount, 2)
+  const recoveryAttempts = await prisma.jobAttempt.findMany({
+    where: { jobId: orphaned.id },
+    orderBy: { attempt: 'asc' },
+  })
+  assert.equal(recoveryAttempts.length, 2)
+  assert.equal(recoveryAttempts[0].status, 'FAILED')
+  assert.equal(recoveryAttempts[1].status, 'COMPLETED')
+
   const failing = await prisma.job.create({
     data: {
       projectId,
@@ -132,7 +172,7 @@ try {
       jobs.find(job => job.id === blocked.id)?.status === 'CANCELLED'
   }, 'failed prerequisite and cancelled dependent')
 
-  console.log('Worker integration smoke tests passed: execution, dependency chaining, stale-generation rejection, and dependent cancellation.')
+  console.log('Worker integration smoke tests passed: execution, dependency chaining, stale-generation rejection, crash recovery, and dependent cancellation.')
 } finally {
   if (projectId) {
     await prisma.project.delete({ where: { id: projectId } }).catch(() => {})

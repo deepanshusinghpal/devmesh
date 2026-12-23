@@ -5,9 +5,14 @@ export function areDependenciesComplete(dependencies = []) {
 }
 
 function queueOptions(job) {
+  const queueId = job.errorMessage?.startsWith('Worker lease expired')
+    ? `${job.id}-recovery-${job.retryGeneration}-${job.attemptCount}`
+    : job.id
   return {
-    jobId: job.id,
-    attempts: job.maxAttempts,
+    jobId: queueId,
+    attempts: job.errorMessage?.startsWith('Worker lease expired')
+      ? Math.max(1, job.maxAttempts - job.attemptCount)
+      : job.maxAttempts,
     backoff: { type: 'exponential', delay: 1000 },
   }
 }
@@ -55,8 +60,8 @@ export async function enqueueDependentsForCompletedJob({
   return enqueued
 }
 
-// Periodic reconciliation recovers queued dependents if Redis was unavailable
-// when their prerequisite completed. BullMQ job IDs make repeated adds safe.
+// Periodic reconciliation repairs missed queue submissions for every queued job.
+// BullMQ job IDs make repeated adds safe; incomplete dependencies remain blocked.
 export async function reconcileQueuedDependents({
   prisma,
   queue,
@@ -72,10 +77,7 @@ export async function reconcileQueuedDependents({
 
   while (true) {
     const jobs = await prisma.job.findMany({
-      where: {
-        status: 'QUEUED',
-        dependencies: { some: {} },
-      },
+      where: { status: 'QUEUED' },
       include: {
         dependencies: {
           include: {

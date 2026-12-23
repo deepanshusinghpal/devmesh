@@ -7,6 +7,7 @@ import express from 'express'
 import { z } from 'zod'
 import { validateJobPayload } from './job-validation.js'
 import { validateWorkflowSteps } from './workflow-validation.js'
+import { buildDailyJobHistory } from './metrics-history.js'
 import { createCsrfProtection, createRedisRateLimiter, securityHeaders } from './security.js'
 import { ACCESS_COOKIE_NAME, createAuthMiddleware, createAccessToken, hashPassword, validateAuthSecret, verifyPassword } from './auth.js'
 import { Queue } from 'bullmq'
@@ -211,6 +212,34 @@ app.get('/api/v1/auth/me', authMiddleware, async (req, res) => {
 })
 
 app.use('/api/v1', authMiddleware)
+
+
+const updateProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(80),
+})
+
+// Update the authenticated account's editable profile fields.
+app.patch('/api/v1/auth/profile', async (req, res) => {
+  const parsed = updateProfileSchema.safeParse(req.body)
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'Display name must contain 1–80 characters' },
+    })
+  }
+
+  try {
+    const user = await prisma.user.update({
+      where: { id: req.auth.userId },
+      data: { displayName: parsed.data.displayName },
+      select: { id: true, email: true, displayName: true, createdAt: true },
+    })
+    return res.json({ data: user })
+  } catch (error) {
+    console.error('[auth:profile:update]', error)
+    return res.status(500).json({ error: { message: 'Unable to update profile' } })
+  }
+})
+
 
 // List workspace projects for the dashboard job creator.
 app.get('/api/v1/projects', async (req, res) => {
@@ -548,6 +577,38 @@ app.get('/api/v1/events', async (req, res) => {
     return res.status(500).json({
       error: { message: 'Unable to fetch execution events' },
     })
+  }
+})
+
+
+
+// Return daily completed/failed job counts for the authenticated user's projects.
+app.get('/api/v1/metrics/history', async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  const parsedDays = z.coerce.number().int().min(7).max(90).safeParse(req.query.days ?? 7)
+  if (!parsedDays.success) {
+    return res.status(400).json({ error: { message: 'days must be an integer between 7 and 90' } })
+  }
+
+  try {
+    const days = parsedDays.data
+    const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+    const rows = await prisma.$queryRaw`
+      SELECT DATE_TRUNC('day', j."completedAt") AS day,
+             j.status::text AS status,
+             COUNT(*)::int AS count
+      FROM "Job" j
+      INNER JOIN "Project" p ON p.id = j."projectId"
+      WHERE p."ownerId" = ${req.auth.userId}
+        AND j."completedAt" >= ${from}
+        AND j.status IN ('COMPLETED', 'FAILED')
+      GROUP BY 1, 2
+      ORDER BY 1 ASC
+    `
+    return res.json({ data: buildDailyJobHistory(rows, days) })
+  } catch (error) {
+    console.error('[metrics:history]', error)
+    return res.status(500).json({ error: { message: 'Unable to fetch historical metrics' } })
   }
 })
 

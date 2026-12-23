@@ -34,6 +34,8 @@ const redis = new IORedis(
   },
 )
 
+const rateLimitRedis = redis.duplicate({ maxRetriesPerRequest: 1 })
+
 const queue = new Queue('devmesh-jobs', {
   connection: redis,
 })
@@ -47,7 +49,7 @@ app.use(
 )
 // The dashboard polls several endpoints, so this limit allows normal use while
 // placing a ceiling on accidental loops and basic request floods.
-app.use('/api/v1', createRedisRateLimiter({ redis }))
+app.use('/api/v1', createRedisRateLimiter({ redis: rateLimitRedis }))
 app.use(express.json({ limit: '256kb' }))
 
 // Health check: verify PostgreSQL and Redis.
@@ -88,7 +90,7 @@ const loginSchema = z.object({
 })
 
 app.use('/api/v1/auth', createRedisRateLimiter({
-  redis,
+  redis: rateLimitRedis,
   windowMs: 15 * 60 * 1000,
   maxRequests: 20,
   keyPrefix: 'devmesh:rate-limit:auth',
@@ -1477,7 +1479,7 @@ async function shutdown() {
   try {
     await closeServer
     await queue.close()
-    await redis.quit()
+    await Promise.all([redis.quit(), rateLimitRedis.quit()])
     await prisma.$disconnect()
 
     console.log('[api] shutdown complete')

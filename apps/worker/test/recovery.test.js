@@ -126,3 +126,20 @@ test('validates recovery dependencies and limits', async () => {
     /staleAfterMs/,
   )
 })
+
+test('cancels downstream work when crash recovery exhausts attempts', async () => {
+  const job = staleJob()
+  job.maxAttempts = 1
+  const prisma = createPrisma(job)
+  const exhaustedIds = []
+  const result = await recoverOrphanedRunningJobs({
+    prisma,
+    queue: { async add() {} },
+    redis: { async exists() { return 0 } },
+    staleAfterMs: 60000,
+    now: new Date('2026-01-01T00:02:00.000Z'),
+    onExhausted: async id => exhaustedIds.push(id),
+  })
+  assert.equal(result.exhausted, 1)
+  assert.deepEqual(exhaustedIds, ['orphan-job'])
+})

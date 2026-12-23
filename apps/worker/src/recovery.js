@@ -5,6 +5,7 @@ export async function recoverOrphanedRunningJobs({
   staleAfterMs = 60000,
   batchSize = 100,
   now = new Date(),
+  onExhausted,
 }) {
   if (!prisma?.job?.findMany || !prisma?.$transaction) {
     throw new TypeError('prisma must provide job.findMany and $transaction')
@@ -112,6 +113,7 @@ export async function recoverOrphanedRunningJobs({
       recovered += 1
     } else {
       exhausted += 1
+      if (typeof onExhausted === 'function') await onExhausted(job.id)
     }
   }
 

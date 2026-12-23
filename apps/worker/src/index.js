@@ -174,7 +174,12 @@ async function enqueueReadyDependents(completedJobId) {
 
 async function reconcileDependencies() {
   try {
-    const recovery = await recoverOrphanedRunningJobs({ prisma, queue: dependencyQueue, redis: connection })
+    const recovery = await recoverOrphanedRunningJobs({
+      prisma,
+      queue: dependencyQueue,
+      redis: connection,
+      onExhausted: cancelBlockedDependents,
+    })
     if (recovery.recovered > 0 || recovery.exhausted > 0) {
       console.log(`[worker] recovered ${recovery.recovered} orphaned job(s); ${recovery.exhausted} exhausted`)
     }

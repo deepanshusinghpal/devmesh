@@ -7,8 +7,8 @@ import express from 'express'
 import { z } from 'zod'
 import { validateJobPayload } from './job-validation.js'
 import { validateWorkflowSteps } from './workflow-validation.js'
-import { createRedisRateLimiter, securityHeaders } from './security.js'
-import { createAuthMiddleware, createAccessToken, hashPassword, validateAuthSecret, verifyPassword } from './auth.js'
+import { createCsrfProtection, createRedisRateLimiter, securityHeaders } from './security.js'
+import { ACCESS_COOKIE_NAME, createAuthMiddleware, createAccessToken, hashPassword, validateAuthSecret, verifyPassword } from './auth.js'
 import { Queue } from 'bullmq'
 import IORedis from 'ioredis'
 
@@ -26,6 +26,15 @@ const port = Number(process.env.API_PORT ?? 4000)
 const authTokenSecret = validateAuthSecret(process.env.AUTH_TOKEN_SECRET ?? '')
 
 const authMiddleware = createAuthMiddleware(authTokenSecret)
+const webOrigin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:5173').origin
+const sessionCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+  path: '/api/v1',
+  maxAge: 8 * 60 * 60 * 1000,
+}
+const clearSessionCookieOptions = { ...sessionCookieOptions, maxAge: undefined }
 
 const redis = new IORedis(
   process.env.REDIS_URL ?? 'redis://localhost:6379',
@@ -44,13 +53,15 @@ app.disable('x-powered-by')
 app.use(securityHeaders)
 app.use(
   cors({
-    origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173',
+    origin: webOrigin,
+    credentials: true,
   }),
 )
 // The dashboard polls several endpoints, so this limit allows normal use while
 // placing a ceiling on accidental loops and basic request floods.
 app.use('/api/v1', createRedisRateLimiter({ redis: rateLimitRedis }))
-app.use(express.json({ limit: '256kb' }))
+app.use(express.json({ limit: '256kb', strict: true }))
+app.use('/api/v1', createCsrfProtection({ allowedOrigin: webOrigin }))
 
 // Health check: verify PostgreSQL and Redis.
 app.get('/health', async (_req, res) => {
@@ -121,7 +132,8 @@ app.post('/api/v1/auth/register', async (req, res) => {
     })
 
     const token = createAccessToken(user, authTokenSecret)
-    return res.status(201).json({ data: { user, token } })
+    res.cookie(ACCESS_COOKIE_NAME, token, sessionCookieOptions)
+    return res.status(201).json({ data: { user } })
   } catch (error) {
     if (error?.code === 'P2002') {
       return res.status(409).json({
@@ -163,13 +175,19 @@ app.post('/api/v1/auth/login', async (req, res) => {
       createdAt: user.createdAt,
     }
     const token = createAccessToken(safeUser, authTokenSecret)
-    return res.json({ data: { user: safeUser, token } })
+    res.cookie(ACCESS_COOKIE_NAME, token, sessionCookieOptions)
+    return res.json({ data: { user: safeUser } })
   } catch (error) {
     console.error('[auth:login]', error)
     return res.status(500).json({
       error: { message: 'Unable to sign in' },
     })
   }
+})
+
+app.post('/api/v1/auth/logout', (req, res) => {
+  res.clearCookie(ACCESS_COOKIE_NAME, clearSessionCookieOptions)
+  return res.status(204).end()
 })
 
 app.get('/api/v1/auth/me', authMiddleware, async (req, res) => {

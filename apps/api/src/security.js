@@ -149,3 +149,27 @@ export function createRedisRateLimiter({
     return next()
   }
 }
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+export function createCsrfProtection({ allowedOrigin }) {
+  if (typeof allowedOrigin !== 'string' || !allowedOrigin.trim()) {
+    throw new TypeError('allowedOrigin must be a non-empty origin')
+  }
+  const normalizedOrigin = new URL(allowedOrigin).origin
+
+  return function csrfProtection(req, res, next) {
+    const cookieHeader = req.get('cookie') ?? ''
+    const hasSessionCookie = cookieHeader.split(';').some(part => part.trim().startsWith('devmesh_session='))
+    if (!hasSessionCookie || SAFE_METHODS.has(req.method)) return next()
+
+    const origin = req.get('origin')
+    const requestMarker = req.get('x-devmesh-request')
+    if (origin !== normalizedOrigin || requestMarker !== '1') {
+      return res.status(403).json({
+        error: { code: 'CSRF_REJECTED', message: 'Request origin could not be verified' },
+      })
+    }
+    return next()
+  }
+}

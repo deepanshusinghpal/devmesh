@@ -19,6 +19,8 @@ function validSecret(secret) {
   return typeof secret === 'string' && Buffer.byteLength(secret, 'utf8') >= 32
 }
 
+export const ACCESS_COOKIE_NAME = 'devmesh_session'
+
 const localAuthSecretValues = new Set([
   'devmesh-local-auth-secret-change-before-production-32',
   'replace-with-a-random-secret-of-at-least-32-bytes',

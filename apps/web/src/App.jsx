@@ -85,6 +85,8 @@ function App() {
   const inputInitializedFor = useRef(null)
   const [editedJobPayload, setEditedJobPayload] = useState('')
 const [savingJobInput, setSavingJobInput] = useState(false)
+  const [retryingJob, setRetryingJob] = useState(false)
+  const [cancellingJob, setCancellingJob] = useState(false)
   const [jobDetails, setJobDetails] = useState(null)
   const [loadingJobDetails, setLoadingJobDetails] = useState(false)
   const [activeNav, setActiveNav] = useState('Overview')
@@ -1272,7 +1274,9 @@ async function runWorkflow(workflowId) {
     <button
       type="button"
       className="secondary-button"
+      disabled={cancellingJob}
       onClick={async () => {
+        setCancellingJob(true)
         try {
           const response = await apiFetch(
             `${API_BASE_URL}/api/v1/jobs/${jobDetails.id}/cancel`,
@@ -1287,10 +1291,12 @@ async function runWorkflow(workflowId) {
         } catch (error) {
           console.error('Failed to cancel job:', error)
           notify(error.message || 'Unable to cancel job')
+        } finally {
+          setCancellingJob(false)
         }
       }}
     >
-      <X size={14} /> Cancel Job
+      <X size={14} /> {cancellingJob ? 'Cancelling...' : 'Cancel Job'}
     </button>
   </div>
 )}
@@ -1306,7 +1312,9 @@ async function runWorkflow(workflowId) {
     <button
       type="button"
       className="secondary-button"
+      disabled={retryingJob}
       onClick={async () => {
+        setRetryingJob(true)
         try {
           const response = await apiFetch(
             `${API_BASE_URL}/api/v1/jobs/${jobDetails.id}/retry`,
@@ -1321,15 +1329,18 @@ async function runWorkflow(workflowId) {
             )
           }
 
+          setJobDetails(current => ({ ...current, ...result.data }))
           notify('Job queued for retry')
         } catch (error) {
           console.error('Failed to retry job:', error)
           notify(error.message || 'Unable to retry job')
+        } finally {
+          setRetryingJob(false)
         }
       }}
     >
       <Zap size={14} />
-      Retry Job
+      {retryingJob ? 'Retrying...' : 'Retry Job'}
     </button>
   </div>
 )}

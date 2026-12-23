@@ -156,6 +156,10 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 - The local seed creates a placeholder account with no login support. It remains separate from accounts created through registration.
 - The live metrics endpoint reports lifetime job totals and the last 24 hours of completed/failed outcomes. The historical metrics endpoint derives daily completed/failed counts from persisted job completion timestamps; it does not add a separate time-series table.
 
+## Production deployment
+
+See [`deploy/PRODUCTION.md`](deploy/PRODUCTION.md) for the production Docker Compose setup, managed PostgreSQL/Redis configuration, HTTPS routing, migrations, and deployment checklist. After deployment, run `API_BASE_URL=https://api.example.com WEB_BASE_URL=https://app.example.com npm run smoke:production` to verify readiness and security headers.
+
 ## External notifications (Phase 5)
 
 Configure the following values in the worker environment (or your deployment secrets manager), not in dashboard payloads or source control:

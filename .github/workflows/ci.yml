@@ -25,6 +25,18 @@ jobs:
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
 
+      - name: Validate production Docker Compose configuration
+        env:
+          DATABASE_URL: postgresql://devmesh:ci-password@db.example.test:5432/devmesh?sslmode=require
+          REDIS_URL: rediss://:ci-password@redis.example.test:6379
+          AUTH_TOKEN_SECRET: ci-production-secret-with-at-least-32-bytes
+          WEB_ORIGIN: https://app.example.test
+          VITE_API_URL: https://api.example.test
+        run: docker compose -f docker-compose.production.yml config --quiet
+
+      - name: Check production smoke script syntax
+        run: node --check scripts/smoke-production.js
+
       - name: Run unit tests
         run: npm test
 
@@ -39,6 +51,31 @@ jobs:
 
       - name: Build dashboard container image
         run: docker build --target web --build-arg VITE_API_URL=http://localhost:4000 -t devmesh-web-ci .
+
+      - name: Smoke test production dashboard container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name devmesh-web-smoke -e API_ORIGIN=https://api.example.test -p 127.0.0.1:4173:8080 devmesh-web-ci
+          trap 'docker rm -f devmesh-web-smoke >/dev/null 2>&1 || true' EXIT
+
+          ready=false
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4173/ -o /tmp/devmesh-web.html -D /tmp/devmesh-web.headers; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            docker logs devmesh-web-smoke
+            exit 1
+          fi
+
+          grep -qi '^Content-Security-Policy:.*https://api.example.test' /tmp/devmesh-web.headers
+          grep -qi '^Strict-Transport-Security:.*max-age=' /tmp/devmesh-web.headers
+          grep -qi '^X-Content-Type-Options: nosniff' /tmp/devmesh-web.headers
+          grep -qi '^X-Frame-Options: DENY' /tmp/devmesh-web.headers
 
   integration:
     runs-on: ubuntu-latest

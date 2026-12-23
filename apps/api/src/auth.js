@@ -112,7 +112,7 @@ export function verifyAccessToken(token, secret, now = Date.now()) {
 export function createAuthMiddleware(secret) {
   return function requireAuth(req, res, next) {
     const authorization = req.get('authorization') ?? ''
-    const match = /^Bearer ([^\\s]+)$/.exec(authorization)
+    const match = /^Bearer ([^\s]+)$/.exec(authorization)
     const cookieHeader = req.get('cookie') ?? ''
     const cookieToken = cookieHeader.split(';')
       .map(part => part.trim())

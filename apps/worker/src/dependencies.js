@@ -55,8 +55,8 @@ export async function enqueueDependentsForCompletedJob({
   return enqueued
 }
 
-// Periodic reconciliation recovers queued dependents if Redis was unavailable
-// when their prerequisite completed. BullMQ job IDs make repeated adds safe.
+// Periodic reconciliation repairs missed queue submissions for every queued job.
+// BullMQ job IDs make repeated adds safe; incomplete dependencies remain blocked.
 export async function reconcileQueuedDependents({
   prisma,
   queue,
@@ -72,10 +72,7 @@ export async function reconcileQueuedDependents({
 
   while (true) {
     const jobs = await prisma.job.findMany({
-      where: {
-        status: 'QUEUED',
-        dependencies: { some: {} },
-      },
+      where: { status: 'QUEUED' },
       include: {
         dependencies: {
           include: {

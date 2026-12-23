@@ -1,6 +1,6 @@
 # DevMesh production deployment
 
-This guide deploys the API, worker, and dashboard as separate Docker Compose services while using managed PostgreSQL and Redis. It intentionally does not start local databases, publish database ports, seed demo data, or expose application containers directly to the internet.
+This guide deploys the API, worker, and dashboard as separate Docker Compose services. The dashboard is served as static assets by Nginx (not Vite's development/preview server), while PostgreSQL and Redis are managed services. It intentionally does not start local databases, publish database ports, seed demo data, or expose application containers directly to the internet.
 
 ## Required infrastructure
 

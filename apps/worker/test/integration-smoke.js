@@ -102,6 +102,26 @@ try {
   })
   assert.equal(generationAttempts, 1)
 
+  const duplicateProtected = await prisma.job.create({
+    data: {
+      projectId,
+      name: 'Worker duplicate execution protection',
+      type: 'file.process',
+      payload: { text: 'must execute once across worker instances' },
+    },
+  })
+  await enqueue(duplicateProtected, `${duplicateProtected.id}-duplicate-a`)
+  await enqueue(duplicateProtected, `${duplicateProtected.id}-duplicate-b`)
+  const duplicateResult = await waitFor(async () => {
+    const job = await prisma.job.findUnique({ where: { id: duplicateProtected.id } })
+    return job?.status === 'COMPLETED' ? job : null
+  }, 'duplicate execution protection across workers')
+  assert.equal(duplicateResult.attemptCount, 1)
+  assert.equal(
+    await prisma.jobAttempt.count({ where: { jobId: duplicateProtected.id } }),
+    1,
+  )
+
   const orphaned = await prisma.job.create({
     data: {
       projectId,
@@ -172,7 +192,7 @@ try {
       jobs.find(job => job.id === blocked.id)?.status === 'CANCELLED'
   }, 'failed prerequisite and cancelled dependent')
 
-  console.log('Worker integration smoke tests passed: execution, dependency chaining, stale-generation rejection, crash recovery, and dependent cancellation.')
+  console.log('Worker integration smoke tests passed: execution, dependency chaining, duplicate execution protection, stale-generation rejection, crash recovery, and dependent cancellation.')
 } finally {
   if (projectId) {
     await prisma.project.delete({ where: { id: projectId } }).catch(() => {})

@@ -29,9 +29,12 @@ test('validates catalog products and size', () => {
 
 test('validates notification field types, empty values, and length limits', () => {
   assert.equal(validateJobPayload('notification.send', { to: 'demo@example.com', message: 'hello' }), null)
-  assert.equal(validateJobPayload('notification.send', {}), null)
-  assert.match(validateJobPayload('notification.send', { to: 42 }), /to must be a string/)
-  assert.match(validateJobPayload('notification.send', { to: '   ' }), /to must not be empty/)
+  assert.match(validateJobPayload('notification.send', {}), /payload.to is required/)
+  assert.equal(validateJobPayload('notification.send', { channel: 'webhook', message: 'hello' }), null)
+  assert.equal(validateJobPayload('notification.send', { channel: 'simulation', message: 'hello' }), null)
+  assert.match(validateJobPayload('notification.send', { channel: 'sms', to: 'a@b.com' }), /channel must be/)
+  assert.match(validateJobPayload('notification.send', { channel: 'webhook', to: 42 }), /to must be a non-empty string/)
+  assert.match(validateJobPayload('notification.send', { channel: 'webhook', to: '   ' }), /to must be a non-empty string/)
   assert.match(validateJobPayload('notification.send', { to: 'x'.repeat(321) }), /320 characters/)
   assert.match(validateJobPayload('notification.send', { message: 42 }), /message must be a string/)
   assert.match(validateJobPayload('notification.send', { message: '   ' }), /message must not be empty/)

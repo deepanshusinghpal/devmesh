@@ -26,6 +26,7 @@ const workerHeartbeatKey = `devmesh:workers:${workerInstanceId}`
 const activeQueueJobs = new Set()
 let heartbeatInterval
 let dependencyReconcileInterval
+let dependencyReconcileCursor = null
 
 async function publishWorkerHeartbeat() {
   try {
@@ -186,7 +187,11 @@ async function reconcileDependencies() {
     const result = await reconcileQueuedDependents({
       prisma,
       queue: dependencyQueue,
+      cursor: dependencyReconcileCursor,
+      batchSize: 100,
+      maxJobsPerRun: 1000,
     })
+    dependencyReconcileCursor = result.nextCursor
     if (result.enqueued > 0) {
       console.log(
         `[worker] queue reconciliation enqueued ${result.enqueued} of ${result.scanned} queued job(s)`,

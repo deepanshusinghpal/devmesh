@@ -8,6 +8,7 @@ import { enqueueDependentsForCompletedJob, reconcileQueuedDependents } from './d
 import { recoverOrphanedRunningJobs } from './recovery.js'
 import { isRetryGenerationCurrent } from './retry-generation.js'
 import { generateReport } from './report.js'
+import { sendNotification } from './notifications.js'
 import IORedis from 'ioredis'
 
 dotenv.config({
@@ -135,25 +136,10 @@ async function processJob(job) {
     }
 
     case 'notification.send': {
-      const recipient =
-        typeof payload.to === 'string' && payload.to.trim()
-          ? payload.to.trim()
-          : 'local-test@example.com'
-
-      const message =
-        typeof payload.message === 'string' && payload.message.trim()
-          ? payload.message.trim()
-          : job.name
-
-      return {
-        type: 'notification.send',
-        deliveryMode: 'simulated',
-        accepted: true,
-        recipient,
-        message,
-        simulatedAt: new Date().toISOString(),
-        note: 'Local simulation only; no notification was sent.',
-      }
+      return sendNotification({
+        ...payload,
+        idempotencyKey: `devmesh-job-${job.id}-generation-${job.retryGeneration}`,
+      })
     }
 
     default:

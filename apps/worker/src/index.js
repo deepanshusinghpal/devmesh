@@ -265,7 +265,7 @@ const worker = new Worker(
 
       // Older queue executions must not affect a newer retry cycle.
       retryGeneration =
-        queueJob.data.retryGeneration ?? job.retryGeneration
+        queueJob.data.retryGeneration ?? 0
 
       if (!isRetryGenerationCurrent(retryGeneration, job.retryGeneration)) {
         console.log(

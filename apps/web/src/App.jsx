@@ -72,6 +72,7 @@ function App() {
   const [historyDays, setHistoryDays] = useState(7)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
+  const [historyRefresh, setHistoryRefresh] = useState(0)
   const [profileName, setProfileName] = useState('')
   const [profileSaving, setProfileSaving] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
@@ -299,7 +300,7 @@ useEffect(() => {
   }
   void loadHistory()
   return () => { cancelled = true }
-}, [authToken, historyDays])
+}, [authToken, historyDays, historyRefresh])
 
 // Keep a small recent-event feed available to the notification bell.
 useEffect(() => {
@@ -989,13 +990,13 @@ async function runWorkflow(workflowId) {
 
               <div className="panel-heading">
 
-                <div><h2>Job activity</h2><p>Current status of jobs loaded from the API</p></div>
+                <div><h2>Job throughput</h2><p>Daily completed and failed jobs</p></div>
 
-                <button className="select-button" onClick={() => notify('Time range selection will be connected to real metrics later')}>Last 24 hours <ChevronDown size={14}/></button>
+                <select className="select-button" aria-label="Historical range" value={historyDays} onChange={event => setHistoryDays(Number(event.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>
 
               </div>
 
-              <div className="chart-summary"><strong>{jobs.filter(job => ['Completed', 'Failed'].includes(job.status)).length}</strong><span className="chart-summary-caption">finished jobs currently loaded</span></div>
+              <div className="chart-summary"><strong>{history.reduce((sum, day) => sum + day.completed + day.failed, 0)}</strong><span className="chart-summary-caption">finished jobs in selected period</span></div>
 
               <div className="chart">
 
@@ -1006,7 +1007,7 @@ async function runWorkflow(workflowId) {
                   <div className="chart-gridlines"><i/><i/><i/><i/></div>
 
                   <div className="history-chart" aria-label={`Completed and failed jobs over the last ${historyDays} days`}>
-                    {historyLoading ? <div className="chart-placeholder">Loading historical metrics…</div> : historyError ? <div className="inline-error" role="alert">{historyError} <button className="text-button" onClick={() => setHistoryDays(days => days)}>Retry</button></div> : history.length ? <div className="history-bars">
+                    {historyLoading ? <div className="chart-placeholder">Loading historical metrics…</div> : historyError ? <div className="inline-error" role="alert">{historyError} <button className="text-button" onClick={() => setHistoryRefresh(value => value + 1)}>Retry</button></div> : history.length ? <div className="history-bars" style={{ gridTemplateColumns: `repeat(${history.length}, minmax(0, 1fr))` }}>
                       {history.map(day => {
                         const max = Math.max(1, ...history.map(item => item.completed + item.failed))
                         const total = day.completed + day.failed

@@ -15,17 +15,13 @@ import {
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '')
 
 function apiFetch(url, options = {}) {
-  const token = sessionStorage.getItem('devmesh_token')
   const headers = new Headers(options.headers ?? {})
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (!['GET', 'HEAD', 'OPTIONS'].includes((options.method ?? 'GET').toUpperCase())) {
+    headers.set('X-DevMesh-Request', '1')
+  }
 
-  return fetch(url, { ...options, headers }).then(response => {
-    if (
-      response.status === 401 &&
-      token &&
-      !String(url).includes('/api/v1/auth/me')
-    ) {
-      sessionStorage.removeItem('devmesh_token')
+  return fetch(url, { ...options, headers, credentials: 'include' }).then(response => {
+    if (response.status === 401 && !String(url).includes('/api/v1/auth/me')) {
       window.dispatchEvent(new Event('devmesh:unauthenticated'))
     }
     return response
@@ -60,9 +56,9 @@ const statusClass = {
 
 
 function App() {
-  const [authToken, setAuthToken] = useState(() => sessionStorage.getItem('devmesh_token') ?? '')
+  const [authToken, setAuthToken] = useState(true)
   const [authUser, setAuthUser] = useState(null)
-  const [authChecking, setAuthChecking] = useState(() => Boolean(sessionStorage.getItem('devmesh_token')))
+  const [authChecking, setAuthChecking] = useState(true)
   const [authMode, setAuthMode] = useState('login')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
@@ -124,8 +120,7 @@ useEffect(() => {
       if (!cancelled) setAuthUser(result.data)
     } catch {
       if (!cancelled) {
-        sessionStorage.removeItem('devmesh_token')
-        setAuthToken('')
+        setAuthToken(false)
         setAuthUser(null)
       }
     } finally {
@@ -646,7 +641,7 @@ async function runWorkflow(workflowId) {
     setAuthLoading(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/auth/${authMode}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/${authMode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -658,8 +653,7 @@ async function runWorkflow(workflowId) {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error?.message || 'Unable to authenticate')
 
-      sessionStorage.setItem('devmesh_token', result.data.token)
-      setAuthToken(result.data.token)
+      setAuthToken(true)
       setAuthUser(result.data.user)
       setAuthChecking(true)
       setAuthPassword('')
@@ -673,8 +667,8 @@ async function runWorkflow(workflowId) {
   }
 
   function signOut() {
-    sessionStorage.removeItem('devmesh_token')
-    setAuthToken('')
+    void apiFetch(`${API_BASE_URL}/api/v1/auth/logout`, { method: 'POST' })
+    setAuthToken(false)
     setAuthUser(null)
     setAuthChecking(false)
     setJobs([])

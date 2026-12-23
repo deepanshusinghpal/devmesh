@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRateLimiter, securityHeaders } from '../src/security.js'
+import { createCsrfProtection, createRateLimiter, securityHeaders } from '../src/security.js'
 
 function responseRecorder() {
   return {
@@ -169,4 +169,44 @@ test('Redis rate limiter validates configuration', async () => {
   const { createRedisRateLimiter } = await import('../src/security.js')
   assert.throws(() => createRedisRateLimiter(), /redis must provide an eval method/)
   assert.throws(() => createRedisRateLimiter({ redis: { eval() {} }, maxRequests: 0 }), /maxRequests/)
+})
+
+test('CSRF protection rejects cross-origin cookie-authenticated mutations', () => {
+  const csrf = createCsrfProtection({ allowedOrigin: 'https://app.devmesh.example' })
+  const response = responseRecorder()
+  let nextCalls = 0
+
+  csrf({
+    method: 'POST',
+    get: name => ({
+      cookie: 'devmesh_session=opaque',
+      origin: 'https://attacker.example',
+      'x-devmesh-request': '1',
+    }[name]),
+  }, response, () => { nextCalls += 1 })
+
+  assert.equal(response.statusCode, 403)
+  assert.equal(response.body.error.code, 'CSRF_REJECTED')
+  assert.equal(nextCalls, 0)
+})
+
+test('CSRF protection accepts exact-origin marked mutations and safe methods', () => {
+  const csrf = createCsrfProtection({ allowedOrigin: 'https://app.devmesh.example' })
+  let nextCalls = 0
+
+  csrf({
+    method: 'POST',
+    get: name => ({
+      cookie: 'devmesh_session=opaque',
+      origin: 'https://app.devmesh.example',
+      'x-devmesh-request': '1',
+    }[name]),
+  }, responseRecorder(), () => { nextCalls += 1 })
+
+  csrf({
+    method: 'GET',
+    get: name => name === 'cookie' ? 'devmesh_session=opaque' : undefined,
+  }, responseRecorder(), () => { nextCalls += 1 })
+
+  assert.equal(nextCalls, 2)
 })

@@ -8,7 +8,11 @@ const password = 'integration-test-password-123'
 
 async function request(path, { token, method = 'GET', body } = {}) {
   const headers = {}
-  if (token) headers.authorization = `Bearer ${token}`
+  if (token) {
+    headers.cookie = token
+    headers['x-devmesh-request'] = '1'
+    headers.origin = 'http://localhost:5173'
+  }
   if (body !== undefined) headers['content-type'] = 'application/json'
 
   const response = await fetch(`${baseUrl}${path}`, {
@@ -16,8 +20,9 @@ async function request(path, { token, method = 'GET', body } = {}) {
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
-  const payload = await response.json()
-  return { status: response.status, payload }
+  const payload = response.status === 204 ? null : await response.json()
+  const setCookie = response.headers.get('set-cookie')
+  return { status: response.status, payload, cookie: setCookie?.split(';')[0] ?? null }
 }
 
 function assertStatus(result, expected, label) {
@@ -34,9 +39,9 @@ async function register(email, displayName) {
     body: { email, displayName, password },
   })
   assertStatus(result, 201, 'register')
-  assert.ok(result.payload.data.token)
   assert.equal(result.payload.data.user.email, email)
-  return result.payload.data
+  assert.ok(result.cookie)
+  return { ...result.payload.data, token: result.cookie }
 }
 
 const unauthenticatedProjects = await request('/api/v1/projects')

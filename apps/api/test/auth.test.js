@@ -102,3 +102,18 @@ test('auth middleware requires a valid bearer token', () => {
   assert.equal(response.body.error.code, 'UNAUTHENTICATED')
   assert.equal(nextCalled, false)
 })
+
+test('auth middleware accepts a valid HttpOnly session cookie', () => {
+  const middleware = createAuthMiddleware(secret)
+  const token = createAccessToken({ id: 'cookie-user', email: 'cookie@example.com' }, secret)
+  const response = {
+    set() { return this },
+    status(code) { this.statusCode = code; return this },
+    json(body) { this.body = body; return this },
+  }
+  let identity = null
+  middleware({
+    get: name => name === 'cookie' ? `devmesh_session=${token}` : undefined,
+  }, response, () => { identity = true })
+  assert.equal(identity, true)
+})

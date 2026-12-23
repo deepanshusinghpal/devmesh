@@ -19,6 +19,8 @@ function validSecret(secret) {
   return typeof secret === 'string' && Buffer.byteLength(secret, 'utf8') >= 32
 }
 
+export const ACCESS_COOKIE_NAME = 'devmesh_session'
+
 const localAuthSecretValues = new Set([
   'devmesh-local-auth-secret-change-before-production-32',
   'replace-with-a-random-secret-of-at-least-32-bytes',
@@ -111,7 +113,19 @@ export function createAuthMiddleware(secret) {
   return function requireAuth(req, res, next) {
     const authorization = req.get('authorization') ?? ''
     const match = /^Bearer ([^\s]+)$/.exec(authorization)
-    const identity = match ? verifyAccessToken(match[1], secret) : null
+    const cookieHeader = req.get('cookie') ?? ''
+    const cookieToken = cookieHeader.split(';')
+      .map(part => part.trim())
+      .find(part => part.startsWith(ACCESS_COOKIE_NAME + '='))
+      ?.slice(ACCESS_COOKIE_NAME.length + 1)
+    let identity = null
+    try {
+      identity = match
+        ? verifyAccessToken(match[1], secret)
+        : verifyAccessToken(cookieToken ? decodeURIComponent(cookieToken) : '', secret)
+    } catch {
+      identity = null
+    }
 
     if (!identity) {
       res.set('WWW-Authenticate', 'Bearer realm="devmesh"')

@@ -181,14 +181,6 @@ await prisma.job.update({
   data: { status: 'FAILED', completedAt: new Date(), errorMessage: 'integration test failure' },
 })
 
-const manualRetry = await request(`/api/v1/jobs/${retryJob.id}/retry`, {
-  token: userA.token,
-  method: 'POST',
-})
-assertStatus(manualRetry, 202, 'manually retry failed job')
-assert.equal(manualRetry.payload.data.retryGeneration, 1)
-assert.equal(manualRetry.payload.data.status, 'QUEUED')
-
 const inputUpdate = await request(`/api/v1/jobs/${retryJob.id}/input`, {
   token: userA.token,
   method: 'PATCH',
@@ -196,6 +188,14 @@ const inputUpdate = await request(`/api/v1/jobs/${retryJob.id}/input`, {
 })
 assertStatus(inputUpdate, 200, 'update failed job input before retry')
 assert.equal(inputUpdate.payload.data.payload.text, 'corrected retry input')
+
+const manualRetry = await request(`/api/v1/jobs/${retryJob.id}/retry`, {
+  token: userA.token,
+  method: 'POST',
+})
+assertStatus(manualRetry, 202, 'manually retry failed job')
+assert.equal(manualRetry.payload.data.retryGeneration, 1)
+assert.equal(manualRetry.payload.data.status, 'QUEUED')
 
 const retriedJob = await prisma.job.findUnique({ where: { id: retryJob.id } })
 assert.equal(retriedJob.retryGeneration, 1)

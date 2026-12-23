@@ -1,0 +1,150 @@
+# DevMesh
+
+**Distributed Job Orchestration & Execution Platform**
+
+DevMesh is a JavaScript-first monorepo for submitting, processing, retrying, and inspecting background jobs. It uses React + Vite for the dashboard, Express for the API, PostgreSQL with Prisma for durable job state, and Redis + BullMQ for queue execution.
+
+## Current capabilities
+
+- Persist jobs, execution attempts, results, and event history in PostgreSQL.
+- Submit jobs to BullMQ and process them with a separate worker process.
+- Support `file.process`, `report.generate`, `catalog.sync`, and simulated `notification.send` handlers.
+- Generate report field summaries with missing-value counts, distinct-value counts, and numeric min/max/average/sum statistics.
+- Create jobs from the dashboard using a validated JSON payload with examples for each job type.
+- Validate job inputs in the API before queueing, and edit the complete JSON payload of failed jobs before retrying.
+- Run dependency-free unit tests for authentication, security headers, request limits, dependency readiness, retry-generation safety, job payload validation, and report summary calculations.
+- Retry failed jobs manually while preserving attempt history and protecting newer retry generations from stale queue executions. Every queue message carries its generation; legacy messages without generation metadata are treated as generation `0` and cannot claim a later retry.
+- Cancel queued/retrying jobs before execution and use optional idempotency keys to avoid duplicate job creation.
+- Chain jobs with dependencies; dependent jobs start only after all prerequisites complete, and downstream jobs are cancelled when a prerequisite fails.
+- Save workflow templates containing 1–20 job steps and run them as sequential dependency chains from the dashboard.
+- Show job details, inputs, results, attempts, and the event timeline in the dashboard.
+- Expose live job, queue, and worker-heartbeat metrics through the API.
+- Register and sign in with password hashing and short-lived signed access tokens.
+- Restrict project, job, workflow, event, and job-derived metric queries to the authenticated user's projects.
+- Apply baseline security headers and Redis-backed request limits shared across API instances; requests fail closed if the limiter is unavailable.
+- Recover jobs left running by a crashed worker after its heartbeat lease expires, preserving attempt history and enforcing the configured retry budget.
+- Reconcile missed database-to-queue submissions with bounded, cursor-based scans so large queues make progress without unbounded work in one worker cycle.
+- Browse a recent execution-event feed and inspect job status distribution from dedicated dashboard views.
+- Display live API/database/Redis readiness in the dashboard and gate the container dashboard startup on API health.
+- Run unit, build, Docker-image, API, and worker integration checks in GitHub Actions; integration coverage starts two API instances and two worker instances to verify shared rate limits and duplicate-execution protection.
+
+## Repository layout
+
+- `apps/web` — React + Vite dashboard
+- `apps/api` — Express API and BullMQ queue producer
+- `apps/worker` — BullMQ worker and job handlers
+- `packages/database` — Prisma schema and generated client
+- `docker-compose.yml` — Local PostgreSQL and Redis services
+
+## Prerequisites
+
+- Node.js 22 (Node.js 20.19+ may also work with the current Vite release)
+- npm
+- Docker Desktop with Docker Compose
+
+## Run locally
+
+Run these commands from the repository root.
+
+### 1. Start PostgreSQL and Redis
+
+```bash
+docker compose up -d postgres redis
+```
+
+### 2. Install dependencies and configure environment
+
+```bash
+npm ci
+cp .env.example .env
+```
+
+The example database URL uses host port `5433`, matching `docker-compose.yml`. Set `DATABASE_URL`, `REDIS_URL`, `API_PORT`, `VITE_API_URL`, `WEB_ORIGIN`, and `AUTH_TOKEN_SECRET` in `.env` as needed. Generate a strong secret for `AUTH_TOKEN_SECRET` before using the app outside local development. Keep secrets out of Git. The seed command creates a local demo owner and project so the dashboard can create jobs without a hard-coded database ID.
+
+### 3. Generate Prisma Client and apply migrations
+
+```bash
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+```
+
+### 4. Run tests and build
+
+```bash
+npm test
+npm run build
+```
+
+### 5. Start the services
+
+Use separate terminals from the repository root:
+
+```bash
+npm run dev:api
+```
+
+```bash
+npm run dev:worker
+```
+
+```bash
+npm run dev:web
+```
+
+The dashboard is available at `http://localhost:5173`, the API at `http://localhost:4000`, and the API health check at `http://localhost:4000/health`.
+
+## Run the complete stack with Docker Compose
+
+This starts PostgreSQL, Redis, runs database migrations and local seed data, then starts the API, worker, and dashboard.
+
+```bash
+docker compose --profile app up --build -d
+docker compose ps
+```
+
+Open the dashboard at `http://localhost:4173`. The API is available at `http://localhost:4000`. Compose publishes the web, API, PostgreSQL, and Redis ports on loopback only, so other machines cannot reach these local development services by default.
+
+Useful commands:
+
+```bash
+docker compose --profile app logs -f api worker
+docker compose --profile app down
+```
+
+The named database and Redis volumes are preserved by `down`. Use `docker compose --profile app down -v` only when you intentionally want to delete local data. The default Compose credentials are for local development only; change them and add authentication before any shared or public deployment.
+
+## API overview
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Check PostgreSQL and Redis connectivity (public readiness check) |
+| POST | `/api/v1/auth/register` | Create an account and its first project |
+| POST | `/api/v1/auth/login` | Sign in and receive a bearer access token |
+| GET | `/api/v1/auth/me` | Return the current authenticated account |
+| GET | `/api/v1/jobs` | List recent persisted jobs |
+| GET | `/api/v1/jobs/:id` | Inspect a job, its attempts, and event history |
+| POST | `/api/v1/jobs` | Validate, persist, and enqueue a job (optional `dependsOn` and `idempotencyKey`) |
+| PATCH | `/api/v1/jobs/:id/input` | Update input for a failed job before retry |
+| POST | `/api/v1/jobs/:id/retry` | Queue a new manual retry generation |
+| POST | `/api/v1/jobs/:id/cancel` | Cancel a queued or retrying job before execution |
+| GET | `/api/v1/metrics` | Read job outcome, duration, queue, and worker metrics |
+| GET | `/api/v1/events?limit=50` | List recent execution events (limit 1–100) |
+| GET | `/api/v1/workflows?projectId=...` | List workflow templates for a project |
+| POST | `/api/v1/workflows` | Save a validated workflow template |
+| POST | `/api/v1/workflows/:id/run` | Run a template as a sequence of dependent jobs |
+
+## Important notes
+
+- `notification.send` is intentionally a local simulation. It does not send real emails or messages.
+- Worker availability is based on short-lived Redis heartbeats; the dashboard reports workers that have checked in recently.
+- All `/api/v1` routes except registration and login require an `Authorization: Bearer <token>` header. Access tokens expire after eight hours. The health check remains public so container orchestration can verify readiness.
+- Passwords are hashed with scrypt and a random salt; the API never returns password hashes.
+- API rate limits use atomic Redis counters and are shared across API replicas. If Redis cannot enforce a limit, the API returns `503` rather than bypassing request protection.
+- Worker crash recovery waits for the worker heartbeat lease to expire before re-queuing a stale `RUNNING` job. The interrupted attempt is recorded as failed; jobs that have exhausted their configured attempts are failed and their dependent jobs are cancelled.
+- Queue reconciliation scans at most 1,000 queued jobs per worker cycle, resumes from a cursor on the next cycle, and uses deterministic queue IDs to make repeated submissions idempotent.
+- Project and job data endpoints enforce project ownership. Infrastructure queue and worker counts remain shared system metrics.
+- The Compose fallback `AUTH_TOKEN_SECRET` and default `NODE_ENV=development` are for local development only. The API refuses the known local/example secrets when `NODE_ENV=production`. Before any shared or public deployment, set `NODE_ENV=production`, set `AUTH_TOKEN_SECRET` to a strong random value of at least 32 bytes, replace all local database credentials, configure HTTPS, and review rate limiting for your hosting topology.
+- Access tokens are held in the browser session storage and are removed when the user signs out or closes the browser session. As with any browser-held bearer token, an XSS vulnerability could expose it; production deployments should add a stricter Content Security Policy and consider a secure HttpOnly cookie/session design.
+- The local seed creates a placeholder account with no login support. It remains separate from accounts created through registration.
+- The metrics endpoint reports lifetime job totals and the last 24 hours of completed/failed outcomes. Historical throughput charts and persistent time-series metrics are not implemented yet.

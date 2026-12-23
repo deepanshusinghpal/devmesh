@@ -1,0 +1,17 @@
+{
+  "name": "@devmesh/worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "build": "node --check src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@devmesh/database": "^0.1.0",
+    "bullmq": "latest",
+    "dotenv": "latest",
+    "ioredis": "latest"
+  }
+}

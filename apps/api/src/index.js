@@ -7,7 +7,7 @@ import express from 'express'
 import { z } from 'zod'
 import { validateJobPayload } from './job-validation.js'
 import { validateWorkflowSteps } from './workflow-validation.js'
-import { createRateLimiter, securityHeaders } from './security.js'
+import { createRedisRateLimiter, securityHeaders } from './security.js'
 import { createAuthMiddleware, createAccessToken, hashPassword, validateAuthSecret, verifyPassword } from './auth.js'
 import { Queue } from 'bullmq'
 import IORedis from 'ioredis'
@@ -34,6 +34,8 @@ const redis = new IORedis(
   },
 )
 
+const rateLimitRedis = redis.duplicate({ maxRetriesPerRequest: 1 })
+
 const queue = new Queue('devmesh-jobs', {
   connection: redis,
 })
@@ -47,7 +49,7 @@ app.use(
 )
 // The dashboard polls several endpoints, so this limit allows normal use while
 // placing a ceiling on accidental loops and basic request floods.
-app.use('/api/v1', createRateLimiter())
+app.use('/api/v1', createRedisRateLimiter({ redis: rateLimitRedis }))
 app.use(express.json({ limit: '256kb' }))
 
 // Health check: verify PostgreSQL and Redis.
@@ -87,7 +89,12 @@ const loginSchema = z.object({
   password: z.string().min(1).max(128),
 })
 
-app.use('/api/v1/auth', createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 20 }))
+app.use('/api/v1/auth', createRedisRateLimiter({
+  redis: rateLimitRedis,
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 20,
+  keyPrefix: 'devmesh:rate-limit:auth',
+}))
 
 app.post('/api/v1/auth/register', async (req, res) => {
   const parsed = registerSchema.safeParse(req.body)
@@ -1472,7 +1479,7 @@ async function shutdown() {
   try {
     await closeServer
     await queue.close()
-    await redis.quit()
+    await Promise.all([redis.quit(), rateLimitRedis.quit()])
     await prisma.$disconnect()
 
     console.log('[api] shutdown complete')

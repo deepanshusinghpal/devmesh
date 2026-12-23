@@ -1285,7 +1285,7 @@ async function runWorkflow(workflowId) {
                 <div className="help-reference"><strong>Start the full stack</strong><code>docker compose --profile app up --build -d</code></div>
                 <div className="help-reference"><strong>Check API readiness</strong><code>GET {API_BASE_URL}/health</code></div>
                 <div className="help-reference"><strong>Run verification</strong><code>npm test && npm run build</code></div>
-                <p className="payload-help">Notifications show recent execution events. For full event history, open Execution logs. The notification.send handler is a local simulation and does not send real messages.</p>
+                <p className="payload-help">Notifications show recent execution events. For full event history, open Execution logs. Email and webhook notifications are sent by the worker when provider credentials are configured. Use channel "simulation" only for a no-send test.</p>
               </section>
             </section>
           )}
@@ -1669,7 +1669,7 @@ async function runWorkflow(workflowId) {
               <select value={jobType} onChange={e => { const type = e.target.value; setJobType(type); setJobPayload(type === 'report.generate' ? '{\n  "records": [\n    { "name": "Ada", "score": 95 },\n    { "name": "Lin", "score": 88 },\n    { "name": "Grace", "score": 92 }\n  ]\n}' : type === 'catalog.sync' ? '{\n  "products": [\n    { "sku": "SKU-001", "name": "Keyboard", "price": 49.99 },\n    { "sku": "SKU-002", "name": "Mouse", "price": 19.99 }\n  ]\n}' : type === 'notification.send' ? '{\n  "to": "demo@example.com",\n  "message": "Your DevMesh job has completed"\n}' : '{\n  "text": "Hello from DevMesh"\n}') }}>
                 <option value="file.process">File processing</option>
                 <option value="report.generate">Report generation</option>
-                <option value="notification.send">Send notifications (simulated)</option>
+                <option value="notification.send">Send notification (email/webhook)</option>
                 <option value="catalog.sync">Catalog synchronization</option>
               </select>
             </label>

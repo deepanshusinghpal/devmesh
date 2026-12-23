@@ -9,7 +9,7 @@ services:
     environment:
       NODE_ENV: production
       API_PORT: 4000
-      TRUST_PROXY_HOPS: 1
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env.production}
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?Set AUTH_TOKEN_SECRET in .env.production}

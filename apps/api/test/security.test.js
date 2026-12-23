@@ -168,5 +168,5 @@ test('Redis rate limiter fails closed when Redis is unavailable', async () => {
 test('Redis rate limiter validates configuration', async () => {
   const { createRedisRateLimiter } = await import('../src/security.js')
   assert.throws(() => createRedisRateLimiter(), /redis must provide an eval method/)
-  assert.throws(() => createRedisRateLimiter({ redis: {}, maxRequests: 0 }), /maxRequests/)
+  assert.throws(() => createRedisRateLimiter({ redis: { eval() {} }, maxRequests: 0 }), /maxRequests/)
 })

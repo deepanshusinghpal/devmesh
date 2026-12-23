@@ -36,9 +36,9 @@ test('validates notification field types, empty values, and length limits', () =
   assert.match(validateJobPayload('notification.send', { channel: 'webhook', to: 42 }), /to must be a non-empty string/)
   assert.match(validateJobPayload('notification.send', { channel: 'webhook', to: '   ' }), /to must be a non-empty string/)
   assert.match(validateJobPayload('notification.send', { to: 'x'.repeat(321) }), /320 characters/)
-  assert.match(validateJobPayload('notification.send', { message: 42 }), /message must be a string/)
-  assert.match(validateJobPayload('notification.send', { message: '   ' }), /message must not be empty/)
-  assert.match(validateJobPayload('notification.send', { message: 'x'.repeat(10001) }), /10000 characters/)
+  assert.match(validateJobPayload('notification.send', { to: 'demo@example.com', message: 42 }), /message must be a string/)
+  assert.match(validateJobPayload('notification.send', { to: 'demo@example.com', message: '   ' }), /message must not be empty/)
+  assert.match(validateJobPayload('notification.send', { to: 'demo@example.com', message: 'x'.repeat(10001) }), /10000 characters/)
 })
 
 test('rejects non-object payloads and unsupported job types', () => {

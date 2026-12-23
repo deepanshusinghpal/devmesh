@@ -534,15 +534,26 @@ tbody tr:hover{background:#151d2c80}
   width: 100%;
   min-height: 150px;
   padding: 12px 14px;
-  border: 1px solid var(--border, #d9dee8);
+  border: 1px solid #303b51;
   border-radius: 10px;
-  background: var(--surface, #fff);
-  color: var(--text, #172033);
-  font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: #0b1120;
+  color: #dce5f5;
+  caret-color: #b8adff;
+  font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   resize: vertical;
+  tab-size: 2;
+  color-scheme: dark;
+}
+.payload-editor::placeholder {
+  color: #8491a7;
+}
+.payload-editor::selection {
+  color: #f8fafc;
+  background: #5145a8;
 }
 .payload-editor:focus {
-  outline: 2px solid var(--accent, #6478f5);
+  border-color: #8c7cf6;
+  outline: 2px solid #8c7cf633;
   outline-offset: 1px;
 }
 .payload-help {

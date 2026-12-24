@@ -635,7 +635,7 @@ async function createJob(event) {
 async function createWorkflow(event) {
   event.preventDefault()
   if (!projectId) {
-    notify('No project is available. Run npm run db:seed, then restart the API.')
+    notify('No project is available. Run npm run db:seed, then restart the API.', 'error')
     return
   }
 
@@ -1513,7 +1513,7 @@ async function runWorkflow(workflowId) {
       try {
         parsedPayload = JSON.parse(editedJobPayload)
       } catch {
-        notify('Input must be valid JSON')
+        notify('Input must be valid JSON', 'error')
         return
       }
 
@@ -1522,7 +1522,7 @@ async function runWorkflow(workflowId) {
         typeof parsedPayload !== 'object' ||
         Array.isArray(parsedPayload)
       ) {
-        notify('Input JSON must be an object')
+        notify('Input JSON must be an object', 'error')
         return
       }
 

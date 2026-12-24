@@ -52,6 +52,12 @@ jobs:
       - name: Build dashboard container image
         run: docker build --target web --build-arg VITE_API_URL=http://localhost:4000 -t devmesh-web-ci .
 
+      - name: Build single-origin Railway demo image
+        run: docker build -f Dockerfile.railway -t devmesh-railway-ci .
+
+      - name: Check combined runtime syntax
+        run: node --check scripts/start-combined.js
+
       - name: Smoke test production dashboard container
         shell: bash
         run: |
@@ -195,7 +201,7 @@ jobs:
           done
 
           node apps/worker/test/integration-smoke.js
-      - name: Run dashboard browser end-to-end checks
+      - name: Run dashboard browser end-to-end checks against the deployment image
         shell: bash
         run: |
           set -euo pipefail
@@ -203,37 +209,46 @@ jobs:
           npm run db:generate
           npx playwright install --with-deps chromium
 
-          node apps/api/src/index.js > /tmp/devmesh-e2e-api.log 2>&1 &
-          api_pid=$!
-          node apps/worker/src/index.js > /tmp/devmesh-e2e-worker.log 2>&1 &
-          worker_pid=$!
-          VITE_API_URL=http://localhost:4000 npm run dev --workspace @devmesh/web -- --host 0.0.0.0 --port 5173 > /tmp/devmesh-e2e-web.log 2>&1 &
-          web_pid=$!
-          trap 'kill "$api_pid" "$worker_pid" "$web_pid" 2>/dev/null || true; wait "$api_pid" "$worker_pid" "$web_pid" 2>/dev/null || true' EXIT
+          docker build -f Dockerfile.railway -t devmesh-railway-e2e .
+          docker run -d --name devmesh-railway-e2e --network host \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e REDIS_URL="$REDIS_URL" \
+            -e AUTH_TOKEN_SECRET="$AUTH_TOKEN_SECRET" \
+            -e NODE_ENV=production \
+            -e SERVE_DASHBOARD=true \
+            -e WEB_ORIGIN=http://localhost:4000 \
+            -e PORT=4000 \
+            devmesh-railway-e2e
+          trap 'docker rm -f devmesh-railway-e2e >/dev/null 2>&1 || true' EXIT
 
+          ready=false
           for attempt in $(seq 1 40); do
             if curl --fail --silent http://localhost:4000/health >/dev/null; then
+              ready=true
               break
             fi
-            if ! kill -0 "$api_pid" 2>/dev/null; then
-              cat /tmp/devmesh-e2e-api.log
+            if [ "$(docker inspect --format '{{.State.Running}}' devmesh-railway-e2e 2>/dev/null || true)" != "true" ]; then
+              docker logs devmesh-railway-e2e
               exit 1
             fi
             sleep 2
           done
-          curl --fail --silent http://localhost:4000/health >/dev/null
+          if [ "$ready" != true ]; then
+            docker logs devmesh-railway-e2e
+            exit 1
+          fi
 
-          for attempt in $(seq 1 40); do
-            if grep -q "\\[worker\\] ready" /tmp/devmesh-e2e-worker.log && curl --fail --silent http://localhost:5173/ >/dev/null; then
+          worker_ready=false
+          for attempt in $(seq 1 30); do
+            if docker logs devmesh-railway-e2e 2>&1 | grep -Fq '[worker] ready'; then
+              worker_ready=true
               break
             fi
-            if ! kill -0 "$worker_pid" 2>/dev/null || ! kill -0 "$web_pid" 2>/dev/null; then
-              cat /tmp/devmesh-e2e-api.log /tmp/devmesh-e2e-worker.log /tmp/devmesh-e2e-web.log
-              exit 1
-            fi
-            sleep 2
+            sleep 1
           done
-          grep -q "\\[worker\\] ready" /tmp/devmesh-e2e-worker.log
-          curl --fail --silent http://localhost:5173/ >/dev/null
+          if [ "$worker_ready" != true ]; then
+            docker logs devmesh-railway-e2e
+            exit 1
+          fi
 
-          node apps/web/test/e2e-smoke.mjs
+          WEB_BASE_URL=http://localhost:4000 node apps/web/test/e2e-smoke.mjs

@@ -24,3 +24,9 @@ test('CSP rejects invalid and non-HTTP API URLs', () => {
   assert.throws(() => createContentSecurityPolicy('not a URL'), /valid HTTP or HTTPS URL/)
   assert.throws(() => createContentSecurityPolicy('javascript:alert(1)'), /valid HTTP or HTTPS URL/)
 })
+
+test('same-origin deployment keeps API connections on the current origin', () => {
+  const policy = createContentSecurityPolicy('/')
+  assert.match(policy, /connect-src 'self'/)
+  assert.doesNotMatch(policy, /localhost:4000|https:\/\//)
+})

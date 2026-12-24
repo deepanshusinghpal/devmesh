@@ -200,6 +200,7 @@ jobs:
         run: |
           set -euo pipefail
           npm install --no-save --package-lock=false playwright
+          npm run db:generate
           npx playwright install --with-deps chromium
 
           node apps/api/src/index.js > /tmp/devmesh-e2e-api.log 2>&1 &

@@ -37,7 +37,7 @@ try {
   await page.getByRole('button', { name: `View details for ${successfulJobName}` }).click()
 
   const successfulDialog = page.getByRole('dialog', { name: 'Job Details' })
-  await successfulDialog.getByText('COMPLETED', { exact: true }).waitFor({ timeout: 30000 })
+  await successfulDialog.getByText('COMPLETED', { exact: true }).first().waitFor({ timeout: 30000 })
   await successfulDialog.getByRole('button', { name: 'Close job details' }).click()
 
   const retryJobName = 'Browser E2E manual retry'
@@ -62,7 +62,7 @@ try {
   await retryDialog.getByText('FAILED', { exact: true }).waitFor()
   await retryDialog.getByRole('button', { name: 'Retry Job' }).click()
   await page.getByRole('status').getByText('Job queued for retry').waitFor()
-  await retryDialog.getByText('COMPLETED', { exact: true }).waitFor({ timeout: 30000 })
+  await retryDialog.getByText('COMPLETED', { exact: true }).first().waitFor({ timeout: 30000 })
 
   await retryDialog.getByRole('button', { name: 'Close job details' }).click()
   await page.getByRole('button', { name: 'Create job' }).click()

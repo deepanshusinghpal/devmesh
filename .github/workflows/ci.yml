@@ -253,3 +253,81 @@ jobs:
           fi
 
           E2E_API_URL=http://localhost:4000 WEB_BASE_URL=http://localhost:4000 node apps/web/test/e2e-smoke.mjs
+
+  local-compose-e2e:
+    name: Local Docker Compose browser smoke
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+
+      - name: Start and test the local Docker Compose application
+        shell: bash
+        env:
+          ENABLE_E2E_TEST_ROUTES: 'true'
+        run: |
+          set -euo pipefail
+          trap 'docker compose --profile app down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+
+          docker compose --profile app up -d --build
+
+          api_ready=false
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://localhost:4000/health >/dev/null; then
+              api_ready=true
+              break
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' devmesh-api 2>/dev/null || true)" != "true" ]; then
+              docker compose --profile app logs --no-color
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$api_ready" != true ]; then
+            docker compose --profile app logs --no-color
+            exit 1
+          fi
+
+          web_ready=false
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:4173/ >/dev/null; then
+              web_ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$web_ready" != true ]; then
+            docker compose --profile app logs --no-color
+            exit 1
+          fi
+
+          worker_ready=false
+          for attempt in $(seq 1 30); do
+            if docker compose --profile app logs worker 2>&1 | grep -Fq '[worker] ready'; then
+              worker_ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$worker_ready" != true ]; then
+            docker compose --profile app logs --no-color
+            exit 1
+          fi
+
+          WEB_BASE_URL=http://localhost:4173 E2E_API_URL=http://localhost:4000 node apps/web/test/e2e-smoke.mjs

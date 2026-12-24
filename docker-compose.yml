@@ -71,6 +71,7 @@ services:
       API_PORT: 4000
       WEB_ORIGIN: http://localhost:4173
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-devmesh-local-auth-secret-change-before-production-32}
+      ENABLE_E2E_TEST_ROUTES: ${ENABLE_E2E_TEST_ROUTES:-false}
     ports:
       - "127.0.0.1:4000:4000"
     healthcheck:

@@ -122,6 +122,66 @@ try {
     1,
   )
 
+  const manualRetry = await prisma.job.create({
+    data: {
+      projectId,
+      name: 'Worker manual retry integration',
+      type: 'report.generate',
+      payload: { records: [null] },
+      maxAttempts: 3,
+    },
+  })
+  await enqueue(manualRetry)
+  const failedRetry = await waitFor(async () => {
+    const job = await prisma.job.findUnique({ where: { id: manualRetry.id } })
+    return job?.status === 'FAILED' ? job : null
+  }, 'automatic retries exhausted before manual retry')
+  assert.equal(failedRetry.attemptCount, 3)
+  assert.equal(
+    await prisma.jobAttempt.count({ where: { jobId: manualRetry.id } }),
+    3,
+  )
+
+  const nextGeneration = failedRetry.retryGeneration + 1
+  await prisma.$transaction(async tx => {
+    await tx.job.update({
+      where: { id: manualRetry.id },
+      data: {
+        payload: { records: [{ score: 42 }] },
+        status: 'QUEUED',
+        retryGeneration: nextGeneration,
+        startedAt: null,
+        completedAt: null,
+        result: null,
+        errorMessage: null,
+      },
+    })
+    await tx.jobEvent.create({
+      data: {
+        jobId: manualRetry.id,
+        eventType: 'QUEUED',
+        message: 'Integration test manually retried corrected input',
+        metadata: { retryGeneration: nextGeneration },
+      },
+    })
+  })
+  await enqueue(manualRetry, `${manualRetry.id}-manual-${nextGeneration}`, nextGeneration)
+  const manuallyRetried = await waitFor(async () => {
+    const job = await prisma.job.findUnique({ where: { id: manualRetry.id } })
+    return job?.status === 'COMPLETED' ? job : null
+  }, 'manual retry succeeding in a new generation')
+  assert.equal(manuallyRetried.retryGeneration, nextGeneration)
+  assert.equal(manuallyRetried.attemptCount, 4)
+  const manualRetryAttempts = await prisma.jobAttempt.findMany({
+    where: { jobId: manualRetry.id },
+    orderBy: { attempt: 'asc' },
+  })
+  assert.equal(manualRetryAttempts.length, 4)
+  assert.deepEqual(
+    manualRetryAttempts.map(attempt => attempt.status),
+    ['FAILED', 'FAILED', 'FAILED', 'COMPLETED'],
+  )
+
   const orphaned = await prisma.job.create({
     data: {
       projectId,

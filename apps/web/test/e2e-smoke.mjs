@@ -25,6 +25,10 @@ try {
   await page.getByLabel('Password').fill(password)
   await page.locator('form').getByRole('button', { name: 'Create account' }).click()
 
+  const registeredUser = await prisma.user.findUnique({ where: { email } })
+  if (!registeredUser) throw new Error('Registered E2E user was not persisted')
+  userId = registeredUser.id
+
   await page.getByRole('heading', { name: 'Welcome, Browser QA' }).waitFor({ timeout: 20000 })
   await page.getByText('System operational').waitFor({ timeout: 20000 })
   await page.getByText(/\d+ workers online/).waitFor({ timeout: 20000 })
@@ -42,10 +46,7 @@ try {
   await successfulDialog.getByText('COMPLETED', { exact: true }).waitFor({ timeout: 30000 })
   await successfulDialog.getByRole('button', { name: 'Close job details' }).click()
 
-  const user = await prisma.user.findUnique({ where: { email } })
-  if (!user) throw new Error('Registered E2E user was not persisted')
-  userId = user.id
-  const project = await prisma.project.findFirst({ where: { ownerId: user.id } })
+  const project = await prisma.project.findFirst({ where: { ownerId: userId } })
   if (!project) throw new Error('Registered E2E project was not created')
 
   const retryJobName = 'Browser E2E manual retry'

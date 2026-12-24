@@ -10,6 +10,7 @@ const connection = new IORedis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'
 })
 const queue = new Queue('devmesh-jobs', { connection })
 const suffix = randomUUID()
+const activeHeartbeatKey = `devmesh:workers:integration-active-${suffix}`
 const createdQueueIds = []
 let projectId
 
@@ -208,6 +209,7 @@ try {
     staleAfterMs: 60000,
   })
   assert.equal(recovery.recovered, 1)
+  createdQueueIds.push(`${orphaned.id}-recovery-${orphaned.retryGeneration}-1`)
   const recovered = await waitFor(async () => {
     const job = await prisma.job.findUnique({ where: { id: orphaned.id } })
     return job?.status === 'COMPLETED' ? job : null
@@ -220,6 +222,90 @@ try {
   assert.equal(recoveryAttempts.length, 2)
   assert.equal(recoveryAttempts[0].status, 'FAILED')
   assert.equal(recoveryAttempts[1].status, 'COMPLETED')
+
+  // A stale RUNNING row must not be recovered while its worker heartbeat is alive.
+  const activeWorkerJob = await prisma.job.create({
+    data: {
+      projectId,
+      name: 'Worker recovery preserves live lease',
+      type: 'file.process',
+      payload: { text: 'must remain with the live worker' },
+      status: 'RUNNING',
+      attemptCount: 1,
+      startedAt: new Date(Date.now() - 120000),
+      attempts: {
+        create: {
+          attempt: 1,
+          status: 'RUNNING',
+          startedAt: new Date(Date.now() - 120000),
+          workerId: activeHeartbeatKey.slice('devmesh:workers:'.length),
+        },
+      },
+    },
+  })
+  await connection.set(
+    activeHeartbeatKey,
+    JSON.stringify({
+      id: activeHeartbeatKey.slice('devmesh:workers:'.length),
+      status: 'ready',
+      lastHeartbeatAt: new Date().toISOString(),
+    }),
+    'EX',
+    45,
+  )
+  const liveLeaseRecovery = await recoverOrphanedRunningJobs({
+    prisma,
+    queue,
+    redis: connection,
+    staleAfterMs: 60000,
+  })
+  assert.equal(liveLeaseRecovery.recovered, 0)
+  assert.equal(
+    (await prisma.job.findUnique({ where: { id: activeWorkerJob.id } })).status,
+    'RUNNING',
+  )
+
+  // If the last permitted attempt was already consumed, recovery must fail the
+  // job and notify the dependency-cancellation path instead of re-enqueueing.
+  const exhaustedJob = await prisma.job.create({
+    data: {
+      projectId,
+      name: 'Worker recovery exhausted attempts',
+      type: 'file.process',
+      payload: { text: 'must not be re-enqueued after exhaustion' },
+      status: 'RUNNING',
+      attemptCount: 2,
+      maxAttempts: 2,
+      startedAt: new Date(Date.now() - 120000),
+      attempts: {
+        create: {
+          attempt: 2,
+          status: 'RUNNING',
+          startedAt: new Date(Date.now() - 120000),
+          workerId: 'worker-that-no-longer-exists-exhausted',
+        },
+      },
+    },
+  })
+  const exhaustedCallbacks = []
+  const exhaustedRecovery = await recoverOrphanedRunningJobs({
+    prisma,
+    queue,
+    redis: connection,
+    staleAfterMs: 60000,
+    onExhausted: async id => exhaustedCallbacks.push(id),
+  })
+  assert.equal(exhaustedRecovery.exhausted, 1)
+  assert.deepEqual(exhaustedCallbacks, [exhaustedJob.id])
+  const exhaustedResult = await prisma.job.findUnique({ where: { id: exhaustedJob.id } })
+  assert.equal(exhaustedResult.status, 'FAILED')
+  assert.match(exhaustedResult.errorMessage, /maximum attempts exhausted/)
+  assert.equal(
+    await prisma.jobAttempt.count({
+      where: { jobId: exhaustedJob.id, status: 'FAILED' },
+    }),
+    1,
+  )
 
   const failing = await prisma.job.create({
     data: {
@@ -252,7 +338,7 @@ try {
       jobs.find(job => job.id === blocked.id)?.status === 'CANCELLED'
   }, 'failed prerequisite and cancelled dependent')
 
-  console.log('Worker integration smoke tests passed: execution, dependency chaining, duplicate execution protection, stale-generation rejection, crash recovery, and dependent cancellation.')
+  console.log('Worker integration smoke tests passed: execution, dependency chaining, duplicate execution protection, stale-generation rejection, orphan recovery, live-lease protection, exhausted-attempt handling, and dependent cancellation.')
 } finally {
   if (projectId) {
     await prisma.project.delete({ where: { id: projectId } }).catch(() => {})
@@ -261,6 +347,7 @@ try {
     const queued = await queue.getJob(id).catch(() => null)
     if (queued) await queued.remove().catch(() => {})
   }
+  await connection.del(activeHeartbeatKey).catch(() => {})
   await queue.close()
   await connection.quit()
   await prisma.$disconnect()

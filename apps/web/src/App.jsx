@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
 
-  Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, Check, ChevronDown,
+  Activity, AlertCircle, ArrowDownRight, ArrowUpRight, Bell, Boxes, Check, ChevronDown, Info,
 
   CircleHelp, Clock3, Command, Cpu, Download, Ellipsis, Filter, Gauge,
 
@@ -329,7 +329,7 @@ async function saveProfile(event) {
   event.preventDefault()
   const displayName = profileName.trim()
   if (!displayName || displayName.length > 80) {
-    notify('Display name must contain 1–80 characters')
+    notify('Display name must contain 1–80 characters', 'error')
     return
   }
   setProfileSaving(true)
@@ -345,7 +345,7 @@ async function saveProfile(event) {
     setProfileName(result.data.displayName)
     notify('Profile updated successfully')
   } catch (error) {
-    notify(error.message || 'Unable to update profile')
+    notify(error.message || 'Unable to update profile', 'error')
   } finally {
     setProfileSaving(false)
   }
@@ -527,7 +527,8 @@ useEffect(() => {
   const [jobDependencies, setJobDependencies] = useState('')
   const [jobPayload, setJobPayload] = useState(`{\n  "text": "Hello from DevMesh"\n}`)
 
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState(null)
+  const toastTimeout = useRef(null)
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -543,19 +544,22 @@ useEffect(() => {
 
 
 
-  function notify(message) {
-
-    setToast(message)
-
-    window.setTimeout(() => setToast(''), 2800)
-
+  function notify(message, variant = 'success') {
+    window.clearTimeout(toastTimeout.current)
+    setToast({ message, variant })
+    toastTimeout.current = window.setTimeout(
+      () => setToast(null),
+      variant === 'error' ? 6500 : 3200,
+    )
   }
+
+  useEffect(() => () => window.clearTimeout(toastTimeout.current), [])
 async function createJob(event) {
   event.preventDefault()
 
   if (!jobName.trim()) return
   if (!projectId) {
-    notify('No project is available. Run npm run db:seed, then restart the API.')
+    notify('No project is available. Run npm run db:seed, then restart the API.', 'error')
     return
   }
 
@@ -563,7 +567,7 @@ async function createJob(event) {
   try {
     parsedPayload = JSON.parse(jobPayload)
   } catch {
-    notify('Input must be valid JSON')
+    notify('Input must be valid JSON', 'error')
     return
   }
 
@@ -572,7 +576,7 @@ async function createJob(event) {
     typeof parsedPayload !== 'object' ||
     Array.isArray(parsedPayload)
   ) {
-    notify('Input JSON must be an object')
+    notify('Input JSON must be an object', 'error')
     return
   }
 
@@ -621,7 +625,7 @@ async function createJob(event) {
     notify('Job saved successfully')
   } catch (error) {
     console.error('Create job failed:', error)
-    notify(error.message || 'Could not create job')
+    notify(error.message || 'Could not create job', 'error')
   }
 }
 
@@ -639,12 +643,12 @@ async function createWorkflow(event) {
   try {
     steps = JSON.parse(workflowSteps)
   } catch {
-    notify('Workflow steps must be valid JSON')
+    notify('Workflow steps must be valid JSON', 'error')
     return
   }
 
   if (!Array.isArray(steps)) {
-    notify('Workflow steps must be a JSON array')
+    notify('Workflow steps must be a JSON array', 'error')
     return
   }
 
@@ -671,7 +675,7 @@ async function createWorkflow(event) {
     notify('Workflow template saved')
   } catch (error) {
     console.error('Create workflow failed:', error)
-    notify(error.message || 'Could not save workflow')
+    notify(error.message || 'Could not save workflow', 'error')
   }
 }
 
@@ -689,7 +693,7 @@ async function runWorkflow(workflowId) {
     setActiveNav('Jobs')
   } catch (error) {
     console.error('Run workflow failed:', error)
-    notify(error.message || 'Could not run workflow')
+    notify(error.message || 'Could not run workflow', 'error')
   }
 }
 
@@ -879,7 +883,7 @@ async function runWorkflow(workflowId) {
             <div className="usage-track"><div className="usage-fill" style={{ width: '0%' }}/></div>
             <p>Usage metrics not yet available</p>
 
-            <button onClick={() => notify('Usage plans will be configured in a later milestone')}>View usage <ArrowUpRight size={13}/></button>
+            <button onClick={() => notify('Usage plans will be configured in a later milestone', 'info')}>View usage <ArrowUpRight size={13}/></button>
 
           </div>
 
@@ -1339,7 +1343,7 @@ async function runWorkflow(workflowId) {
           notify('Job ID copied to clipboard')
         } catch (error) {
           console.error('Failed to copy job ID:', error)
-          notify('Could not copy job ID')
+          notify('Could not copy job ID', 'error')
         }
       }}
       aria-label="Copy job ID"
@@ -1429,7 +1433,7 @@ async function runWorkflow(workflowId) {
           notify('Job cancelled')
         } catch (error) {
           console.error('Failed to cancel job:', error)
-          notify(error.message || 'Unable to cancel job')
+          notify(error.message || 'Unable to cancel job', 'error')
         } finally {
           setCancellingJob(false)
         }
@@ -1472,7 +1476,7 @@ async function runWorkflow(workflowId) {
           notify('Job queued for retry')
         } catch (error) {
           console.error('Failed to retry job:', error)
-          notify(error.message || 'Unable to retry job')
+          notify(error.message || 'Unable to retry job', 'error')
         } finally {
           setRetryingJob(false)
         }
@@ -1552,7 +1556,7 @@ async function runWorkflow(workflowId) {
         notify('Job input saved successfully')
       } catch (error) {
         console.error('Failed to save job input:', error)
-        notify(error.message || 'Unable to save job input')
+        notify(error.message || 'Unable to save job input', 'error')
       } finally {
         setSavingJobInput(false)
       }
@@ -1642,7 +1646,7 @@ async function runWorkflow(workflowId) {
 
 
 
-          <footer className="page-footer"><span>© 2026 DevMesh. Built for reliable background execution.</span><span><i className="footer-status"/> All systems normal <span className="footer-sep">·</span> <button onClick={() => notify('Documentation will be available as the API is implemented')}>Documentation <ArrowUpRight size={12}/></button></span></footer>
+          <footer className="page-footer"><span>© 2026 DevMesh. Built for reliable background execution.</span><span><i className="footer-status"/> All systems normal <span className="footer-sep">·</span> <button onClick={() => notify('Documentation will be available as the API is implemented', 'info')}>Documentation <ArrowUpRight size={12}/></button></span></footer>
 
         </div>
 
@@ -1683,7 +1687,7 @@ async function runWorkflow(workflowId) {
                   setJobPayload(JSON.stringify(JSON.parse(jobPayload), null, 2))
                   notify('JSON formatted')
                 } catch {
-                  notify('Fix the JSON syntax before formatting')
+                  notify('Fix the JSON syntax before formatting', 'error')
                 }
               }}>Format JSON</button>
             </div>
@@ -1732,7 +1736,18 @@ async function runWorkflow(workflowId) {
         </form>
       </div>}
 
-      {toast && <div className="toast"><Check size={16}/>{toast}</div>}
+      {toast && (
+        <div
+          className={`toast toast-${toast.variant}`}
+          role={toast.variant === 'error' ? 'alert' : 'status'}
+          aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
+          aria-atomic="true"
+        >
+          {toast.variant === 'error' ? <AlertCircle size={19} aria-hidden="true"/> : toast.variant === 'info' ? <Info size={19} aria-hidden="true"/> : <Check size={19} aria-hidden="true"/>}
+          <span>{toast.message}</span>
+          <button type="button" className="toast-dismiss" onClick={() => { window.clearTimeout(toastTimeout.current); setToast(null) }} aria-label="Dismiss notification"><X size={16}/></button>
+        </div>
+      )}
 
     </div>
 

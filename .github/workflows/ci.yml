@@ -195,3 +195,44 @@ jobs:
           done
 
           node apps/worker/test/integration-smoke.js
+      - name: Run dashboard browser end-to-end checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+
+          node apps/api/src/index.js > /tmp/devmesh-e2e-api.log 2>&1 &
+          api_pid=$!
+          node apps/worker/src/index.js > /tmp/devmesh-e2e-worker.log 2>&1 &
+          worker_pid=$!
+          VITE_API_URL=http://localhost:4000 npm run dev:web -- --host 0.0.0.0 --port 5173 > /tmp/devmesh-e2e-web.log 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$worker_pid" "$web_pid" 2>/dev/null || true; wait "$api_pid" "$worker_pid" "$web_pid" 2>/dev/null || true' EXIT
+
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://localhost:4000/health >/dev/null; then
+              break
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              cat /tmp/devmesh-e2e-api.log
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://localhost:4000/health >/dev/null
+
+          for attempt in $(seq 1 40); do
+            if grep -q "\\[worker\\] ready" /tmp/devmesh-e2e-worker.log && curl --fail --silent http://localhost:5173/ >/dev/null; then
+              break
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null || ! kill -0 "$web_pid" 2>/dev/null; then
+              cat /tmp/devmesh-e2e-api.log /tmp/devmesh-e2e-worker.log /tmp/devmesh-e2e-web.log
+              exit 1
+            fi
+            sleep 2
+          done
+          grep -q "\\[worker\\] ready" /tmp/devmesh-e2e-worker.log
+          curl --fail --silent http://localhost:5173/ >/dev/null
+
+          node apps/web/test/e2e-smoke.mjs

@@ -264,13 +264,9 @@ const worker = new Worker(
         return { skipped: true, reason: 'stale-retry-generation' }
       }
 
-      const previousAttempts = await prisma.jobAttempt.count({
-        where: { jobId },
-      })
-
-      attempt = previousAttempts + 1
-
       const started = await prisma.$transaction(async tx => {
+        // Claim the job row first. This serializes competing queue deliveries
+        // before allocating the next attempt number.
         const claimed = await tx.job.updateMany({
           where: {
             id: jobId,
@@ -280,13 +276,29 @@ const worker = new Worker(
           data: {
             status: 'RUNNING',
             startedAt,
-            attemptCount: attempt,
+            attemptCount: { increment: 1 },
             errorMessage: null,
           },
         })
 
         if (claimed.count !== 1) {
           return false
+        }
+
+        const claimedJob = await tx.job.findUnique({
+          where: { id: jobId },
+          select: { attemptCount: true },
+        })
+        const previousAttempts = await tx.jobAttempt.count({
+          where: { jobId },
+        })
+        attempt = Math.max(claimedJob.attemptCount, previousAttempts) 
+        if (attempt !== claimedJob.attemptCount) {
+          attempt = previousAttempts + 1
+          await tx.job.update({
+            where: { id: jobId },
+            data: { attemptCount: attempt },
+          })
         }
 
         await tx.jobAttempt.create({

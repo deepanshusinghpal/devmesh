@@ -59,7 +59,7 @@ try {
   await retryDetailsButton.click()
 
   const retryDialog = page.getByRole('dialog', { name: 'Job Details' })
-  await retryDialog.getByText('FAILED', { exact: true }).waitFor()
+  await retryDialog.getByText('FAILED', { exact: true }).first().waitFor()
   await retryDialog.getByRole('button', { name: 'Retry Job' }).click()
   await page.getByRole('status').getByText('Job queued for retry').waitFor()
   await retryDialog.getByText('COMPLETED', { exact: true }).first().waitFor({ timeout: 30000 })

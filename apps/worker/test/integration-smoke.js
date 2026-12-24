@@ -209,6 +209,7 @@ try {
     staleAfterMs: 60000,
   })
   assert.equal(recovery.recovered, 1)
+  createdQueueIds.push(`${orphaned.id}-recovery-${orphaned.retryGeneration}-1`)
   const recovered = await waitFor(async () => {
     const job = await prisma.job.findUnique({ where: { id: orphaned.id } })
     return job?.status === 'COMPLETED' ? job : null

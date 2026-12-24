@@ -23,3 +23,17 @@ test('rejects invalid generation values', () => {
   assert.equal(isRetryGenerationCurrent(-1, -1), false)
   assert.equal(isRetryGenerationCurrent(1, null), false)
 })
+
+
+test('allocates the next attempt from the greater persisted counter', async () => {
+  const { nextAttemptNumber } = await import('../src/attempt-number.js')
+  assert.equal(nextAttemptNumber(1, 0), 1)
+  assert.equal(nextAttemptNumber(4, 3), 4)
+  assert.equal(nextAttemptNumber(2, 5), 6)
+})
+
+test('rejects invalid attempt counters', async () => {
+  const { nextAttemptNumber } = await import('../src/attempt-number.js')
+  assert.throws(() => nextAttemptNumber(-1, 0), /non-negative integers/)
+  assert.throws(() => nextAttemptNumber(1, 1.5), /non-negative integers/)
+})

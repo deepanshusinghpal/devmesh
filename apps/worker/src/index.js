@@ -7,6 +7,7 @@ import { Queue, Worker } from 'bullmq'
 import { enqueueDependentsForCompletedJob, reconcileQueuedDependents } from './dependencies.js'
 import { recoverOrphanedRunningJobs } from './recovery.js'
 import { isRetryGenerationCurrent } from './retry-generation.js'
+import { nextAttemptNumber } from './attempt-number.js'
 import { generateReport } from './report.js'
 import { sendNotification } from './notifications.js'
 import IORedis from 'ioredis'
@@ -292,9 +293,8 @@ const worker = new Worker(
         const previousAttempts = await tx.jobAttempt.count({
           where: { jobId },
         })
-        attempt = Math.max(claimedJob.attemptCount, previousAttempts) 
+        attempt = nextAttemptNumber(claimedJob.attemptCount, previousAttempts)
         if (attempt !== claimedJob.attemptCount) {
-          attempt = previousAttempts + 1
           await tx.job.update({
             where: { id: jobId },
             data: { attemptCount: attempt },

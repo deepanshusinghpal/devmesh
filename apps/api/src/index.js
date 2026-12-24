@@ -1547,6 +1547,50 @@ app.post('/api/v1/jobs/:id/retry', async (req, res) => {
 })
 
 
+if (process.env.ENABLE_E2E_TEST_ROUTES === 'true') {
+  app.post(
+    '/__e2e__/jobs/failed',
+    createCsrfProtection({ allowedOrigin: webOrigin }),
+    authMiddleware,
+    async (req, res) => {
+      const parsed = z.object({ name: z.string().trim().min(1).max(100) }).safeParse(req.body)
+      if (!parsed.success) {
+        return res.status(400).json({ error: { message: 'A valid job name is required' } })
+      }
+
+      try {
+        const project = await prisma.project.findFirst({
+          where: { ownerId: req.auth.userId },
+          select: { id: true },
+          orderBy: { createdAt: 'asc' },
+        })
+        if (!project) {
+          return res.status(404).json({ error: { message: 'Project not found' } })
+        }
+
+        const message = 'Intentional failure fixture for the browser test'
+        const job = await prisma.job.create({
+          data: {
+            projectId: project.id,
+            name: parsed.data.name,
+            type: 'file.process',
+            status: 'FAILED',
+            payload: { text: 'This job must succeed after a manual retry' },
+            errorMessage: message,
+            events: { create: { eventType: 'FAILED', message } },
+          },
+          select: { id: true, name: true, status: true },
+        })
+
+        return res.status(201).json({ data: job })
+      } catch (error) {
+        console.error('[e2e:failed-job-fixture]', error)
+        return res.status(500).json({ error: { message: 'Unable to create browser test fixture' } })
+      }
+    },
+  )
+}
+
 if (process.env.SERVE_DASHBOARD === 'true') {
   const dashboardDirectory = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),

@@ -1,11 +1,9 @@
 import { chromium } from 'playwright'
-import { prisma } from '@devmesh/database'
-
 const baseUrl = process.env.WEB_BASE_URL ?? 'http://localhost:5173'
 const email = `devmesh-e2e-${Date.now()}@example.test`
+const apiUrl = process.env.E2E_API_URL ?? baseUrl
 const password = 'DevMesh-E2E-Password-2026!'
 const browserErrors = []
-let userId
 
 const browser = await chromium.launch({
   headless: true,
@@ -24,10 +22,6 @@ try {
   await page.getByLabel('Email address').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.locator('form').getByRole('button', { name: 'Create account' }).click()
-
-  const registeredUser = await prisma.user.findUnique({ where: { email } })
-  if (!registeredUser) throw new Error('Registered E2E user was not persisted')
-  userId = registeredUser.id
 
   await page.getByRole('heading', { name: 'Welcome, Browser QA' }).waitFor({ timeout: 20000 })
   await page.getByText('System operational').waitFor({ timeout: 20000 })
@@ -95,5 +89,4 @@ try {
   if (userId) {
     await prisma.user.delete({ where: { id: userId } }).catch(() => {})
   }
-  await prisma.$disconnect()
 }

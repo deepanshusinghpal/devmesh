@@ -18,27 +18,34 @@ const children = []
 let stopping = false
 let exitCode = 0
 
+function setFinalExitCode() {
+  if (children.length > 0 && children.every(child => child.exitCode !== null || child.signalCode !== null)) {
+    process.exitCode = exitCode
+  }
+}
+
 function stop(signal = 'SIGTERM') {
   if (stopping) return
   stopping = true
 
   for (const child of children) {
-    if (child.exitCode === null && !child.killed) child.kill(signal)
+    if (child.exitCode === null && child.signalCode === null && !child.killed) {
+      child.kill(signal)
+    }
   }
 
   const forceStop = setTimeout(() => {
     for (const child of children) {
-      if (child.exitCode === null) child.kill('SIGKILL')
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
     }
   }, 10000)
   forceStop.unref()
 }
 
-for (const entry of [
+for (const [name, script] of [
   ['api', 'apps/api/src/index.js'],
   ['worker', 'apps/worker/src/index.js'],
 ]) {
-  const [name, script] = entry
   const child = spawn(process.execPath, [script], {
     stdio: 'inherit',
     env: process.env,
@@ -51,17 +58,15 @@ for (const entry of [
     stop()
   })
 
-  child.on('exit', (code, signal) => {
-    if (stopping) return
-    console.error(`[demo] ${name} process exited unexpectedly (code=${code}, signal=${signal})`)
-    exitCode = code ?? 1
-    stop()
+  child.on('close', (code, signal) => {
+    if (!stopping) {
+      console.error(`[demo] ${name} process exited unexpectedly (code=${code}, signal=${signal})`)
+      exitCode = code === 0 ? 1 : (code ?? 1)
+      stop()
+    }
+    setFinalExitCode()
   })
 }
 
 process.on('SIGINT', () => stop('SIGINT'))
 process.on('SIGTERM', () => stop('SIGTERM'))
-
-process.on('beforeExit', () => {
-  if (stopping) process.exitCode = exitCode
-})

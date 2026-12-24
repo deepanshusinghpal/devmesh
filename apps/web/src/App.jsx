@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
 
-  Activity, AlertCircle, ArrowDownRight, ArrowUpRight, Bell, Boxes, Check, ChevronDown,
+  Activity, AlertCircle, ArrowDownRight, ArrowUpRight, Bell, Boxes, Check, ChevronDown, Info,
 
   CircleHelp, Clock3, Command, Cpu, Download, Ellipsis, Filter, Gauge,
 
@@ -883,7 +883,7 @@ async function runWorkflow(workflowId) {
             <div className="usage-track"><div className="usage-fill" style={{ width: '0%' }}/></div>
             <p>Usage metrics not yet available</p>
 
-            <button onClick={() => notify('Usage plans will be configured in a later milestone')}>View usage <ArrowUpRight size={13}/></button>
+            <button onClick={() => notify('Usage plans will be configured in a later milestone', 'info')}>View usage <ArrowUpRight size={13}/></button>
 
           </div>
 
@@ -1646,7 +1646,7 @@ async function runWorkflow(workflowId) {
 
 
 
-          <footer className="page-footer"><span>© 2026 DevMesh. Built for reliable background execution.</span><span><i className="footer-status"/> All systems normal <span className="footer-sep">·</span> <button onClick={() => notify('Documentation will be available as the API is implemented')}>Documentation <ArrowUpRight size={12}/></button></span></footer>
+          <footer className="page-footer"><span>© 2026 DevMesh. Built for reliable background execution.</span><span><i className="footer-status"/> All systems normal <span className="footer-sep">·</span> <button onClick={() => notify('Documentation will be available as the API is implemented', 'info')}>Documentation <ArrowUpRight size={12}/></button></span></footer>
 
         </div>
 
@@ -1743,7 +1743,7 @@ async function runWorkflow(workflowId) {
           aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
           aria-atomic="true"
         >
-          {toast.variant === 'error' ? <AlertCircle size={19} aria-hidden="true"/> : <Check size={19} aria-hidden="true"/>}
+          {toast.variant === 'error' ? <AlertCircle size={19} aria-hidden="true"/> : toast.variant === 'info' ? <Info size={19} aria-hidden="true"/> : <Check size={19} aria-hidden="true"/>}
           <span>{toast.message}</span>
           <button type="button" className="toast-dismiss" onClick={() => { window.clearTimeout(toastTimeout.current); setToast(null) }} aria-label="Dismiss notification"><X size={16}/></button>
         </div>

@@ -1549,9 +1549,7 @@ app.post('/api/v1/jobs/:id/retry', async (req, res) => {
 
 if (process.env.ENABLE_E2E_TEST_ROUTES === 'true') {
   app.post(
-    '/__e2e__/jobs/failed',
-    createCsrfProtection({ allowedOrigin: webOrigin }),
-    authMiddleware,
+    '/api/v1/__e2e__/jobs/failed',
     async (req, res) => {
       const parsed = z.object({ name: z.string().trim().min(1).max(100) }).safeParse(req.body)
       if (!parsed.success) {

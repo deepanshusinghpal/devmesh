@@ -40,26 +40,19 @@ try {
   await successfulDialog.getByText('COMPLETED', { exact: true }).waitFor({ timeout: 30000 })
   await successfulDialog.getByRole('button', { name: 'Close job details' }).click()
 
-  const project = await prisma.project.findFirst({ where: { ownerId: userId } })
-  if (!project) throw new Error('Registered E2E project was not created')
-
   const retryJobName = 'Browser E2E manual retry'
-  await prisma.job.create({
-    data: {
-      projectId: project.id,
-      name: retryJobName,
-      type: 'file.process',
-      status: 'FAILED',
-      payload: { text: 'This job must succeed after a manual retry' },
-      errorMessage: 'Intentional failure fixture for the browser test',
-      events: {
-        create: {
-          eventType: 'FAILED',
-          message: 'Intentional failure fixture for the browser test',
-        },
-      },
-    },
-  })
+  const fixture = await page.evaluate(async ({ apiUrl, name }) => {
+    const response = await fetch(new URL('/api/v1/__e2e__/jobs/failed', apiUrl), {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-DevMesh-Request': '1' },
+      body: JSON.stringify({ name }),
+    })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error?.message || 'Unable to create retry fixture')
+    return result.data
+  }, { apiUrl, name: retryJobName })
+  if (!fixture?.id) throw new Error('Failed-job fixture did not return a job ID')
 
   const retryDetailsButton = page.getByRole('button', { name: `View details for ${retryJobName}` })
   await retryDetailsButton.waitFor({ timeout: 15000 })
@@ -86,7 +79,4 @@ try {
   console.log('Dashboard browser E2E passed: registration, live health/workers, job execution, manual retry, and validation feedback.')
 } finally {
   await browser.close()
-  if (userId) {
-    await prisma.user.delete({ where: { id: userId } }).catch(() => {})
-  }
 }

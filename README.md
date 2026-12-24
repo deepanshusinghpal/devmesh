@@ -156,6 +156,10 @@ The named database and Redis volumes are preserved by `down`. Use `docker compos
 - The local seed creates a placeholder account with no login support. It remains separate from accounts created through registration.
 - The live metrics endpoint reports lifetime job totals and the last 24 hours of completed/failed outcomes. The historical metrics endpoint derives daily completed/failed counts from persisted job completion timestamps; it does not add a separate time-series table.
 
+## Public live demo (no custom domain required)
+
+DevMesh includes a single-origin Railway deployment option that serves the React dashboard and API from one HTTPS service while running the BullMQ worker alongside it. This keeps the HttpOnly SameSite=Lax session cookie same-origin and avoids buying a domain. See [`deploy/RAILWAY.md`](deploy/RAILWAY.md) for setup, service variables, free-tier limits, and deployment verification.
+
 ## Production deployment
 
 See [`deploy/PRODUCTION.md`](deploy/PRODUCTION.md) for the production Docker Compose setup, managed PostgreSQL/Redis configuration, HTTPS routing, migrations, and deployment checklist. After deployment, run `API_BASE_URL=https://api.example.com WEB_BASE_URL=https://app.example.com npm run smoke:production` to verify readiness and security headers.

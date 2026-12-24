@@ -1,14 +1,18 @@
 export function createContentSecurityPolicy(apiBaseUrl, { development = false } = {}) {
   let apiOrigin
 
-  try {
-    const apiUrl = new URL(apiBaseUrl)
-    if (!['http:', 'https:'].includes(apiUrl.protocol)) {
-      throw new TypeError('API URL must use HTTP or HTTPS')
+  if (apiBaseUrl === '/') {
+    apiOrigin = ''
+  } else {
+    try {
+      const apiUrl = new URL(apiBaseUrl)
+      if (!['http:', 'https:'].includes(apiUrl.protocol)) {
+        throw new TypeError('API URL must use HTTP or HTTPS')
+      }
+      apiOrigin = apiUrl.origin
+    } catch {
+      throw new TypeError('VITE_API_URL must be a valid HTTP or HTTPS URL')
     }
-    apiOrigin = apiUrl.origin
-  } catch {
-    throw new TypeError('VITE_API_URL must be a valid HTTP or HTTPS URL')
   }
 
   const developmentConnections = development

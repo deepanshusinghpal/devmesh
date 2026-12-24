@@ -23,7 +23,7 @@ dotenv.config({
 const { prisma } = await import('@devmesh/database')
 
 const app = express()
-const port = Number(process.env.API_PORT ?? 4000)
+const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000)
 const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0)
 if (!Number.isSafeInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) {
   throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 5')
@@ -32,7 +32,10 @@ app.set('trust proxy', trustProxyHops)
 const authTokenSecret = validateAuthSecret(process.env.AUTH_TOKEN_SECRET ?? '')
 
 const authMiddleware = createAuthMiddleware(authTokenSecret)
-const webOrigin = new URL(process.env.WEB_ORIGIN ?? 'http://localhost:5173').origin
+const defaultWebOrigin = process.env.RAILWAY_PUBLIC_DOMAIN
+  ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+  : 'http://localhost:5173'
+const webOrigin = new URL(process.env.WEB_ORIGIN ?? defaultWebOrigin).origin
 const sessionCookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -1543,6 +1546,75 @@ app.post('/api/v1/jobs/:id/retry', async (req, res) => {
   }
 })
 
+
+if (process.env.ENABLE_E2E_TEST_ROUTES === 'true') {
+  app.post(
+    '/api/v1/__e2e__/jobs/failed',
+    async (req, res) => {
+      const parsed = z.object({ name: z.string().trim().min(1).max(100) }).safeParse(req.body)
+      if (!parsed.success) {
+        return res.status(400).json({ error: { message: 'A valid job name is required' } })
+      }
+
+      try {
+        const project = await prisma.project.findFirst({
+          where: { ownerId: req.auth.userId },
+          select: { id: true },
+          orderBy: { createdAt: 'asc' },
+        })
+        if (!project) {
+          return res.status(404).json({ error: { message: 'Project not found' } })
+        }
+
+        const message = 'Intentional failure fixture for the browser test'
+        const job = await prisma.job.create({
+          data: {
+            projectId: project.id,
+            name: parsed.data.name,
+            type: 'file.process',
+            status: 'FAILED',
+            payload: { text: 'This job must succeed after a manual retry' },
+            errorMessage: message,
+            events: { create: { eventType: 'FAILED', message } },
+          },
+          select: { id: true, name: true, status: true },
+        })
+
+        return res.status(201).json({ data: job })
+      } catch (error) {
+        console.error('[e2e:failed-job-fixture]', error)
+        return res.status(500).json({ error: { message: 'Unable to create browser test fixture' } })
+      }
+    },
+  )
+}
+
+if (process.env.SERVE_DASHBOARD === 'true') {
+  const dashboardDirectory = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../../../apps/web/dist',
+  )
+
+  app.use(express.static(dashboardDirectory, {
+    setHeaders(response, filePath) {
+      if (path.basename(filePath) === 'index.html') {
+        response.setHeader('Cache-Control', 'no-cache')
+      } else {
+        response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      }
+    },
+  }))
+
+  app.use((req, res, next) => {
+    if (!['GET', 'HEAD'].includes(req.method)) return next()
+    if (req.path.startsWith('/api/') || req.path === '/health') return next()
+
+    res.setHeader('Cache-Control', 'no-cache')
+    res.sendFile(path.join(dashboardDirectory, 'index.html'), error => {
+      if (error) next(error)
+    })
+  })
+}
 
 const server = app.listen(port, () => {
   console.log(`DevMesh API listening on http://localhost:${port}`)
